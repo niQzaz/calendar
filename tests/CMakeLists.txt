@@ -49,3 +49,15 @@ add_executable(test_reschedule_presets
 target_include_directories(test_reschedule_presets PRIVATE ${CALENDAR_SRC_DIR})
 target_link_libraries(test_reschedule_presets PRIVATE Qt6::Test Qt6::Core)
 add_test(NAME test_reschedule_presets COMMAND test_reschedule_presets)
+
+# --- test_pomodoro_timer: services/PomodoroTimer.h (Stage D3a) ---
+# AppSettings тянет QKeySequence, поэтому нужен Qt6::Gui; сам тест при этом
+# GUILESS (QCoreApplication), дисплей не требуется.
+add_executable(test_pomodoro_timer
+    test_pomodoro_timer.cpp
+    ${CALENDAR_SRC_DIR}/services/PomodoroTimer.cpp
+    ${CALENDAR_SRC_DIR}/services/AppSettings.cpp
+)
+target_include_directories(test_pomodoro_timer PRIVATE ${CALENDAR_SRC_DIR})
+target_link_libraries(test_pomodoro_timer PRIVATE Qt6::Test Qt6::Gui Qt6::Core)
+add_test(NAME test_pomodoro_timer COMMAND test_pomodoro_timer)

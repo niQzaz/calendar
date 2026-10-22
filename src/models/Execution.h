@@ -67,6 +67,13 @@ struct EventExecution
     ExecutionStatus status = ExecutionStatus::Planned;
     QDateTime actualStart;
     QDateTime actualEnd;
+
+    // Stage D3b - сколько pomodoro завершено именно по ЭТОМУ вхождению.
+    // Только для чтения: заполняется executionForOccurrence() (0, если в базе
+    // ещё нет столбца - см. EventManager::perOccurrencePomodoroSupported()).
+    // Менять его можно только через incrementPomodoroCountForOccurrence() -
+    // upsertExecution() этот столбец намеренно не трогает.
+    int pomodorosCompleted = 0;
 };
 
 // Чистая функция без обращения к БД: по плановому времени вхождения,

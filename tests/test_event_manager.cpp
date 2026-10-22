@@ -145,7 +145,26 @@ private slots:
     void removeEvent_missingIdReturnsFalse();
     void removeEvent_failureRollsBackEverything();
 
+    // --- Этап D3b, шаг 1: счётчик Pomodoro по вхождению и безопасный upsert ---
+    void pomodoroCounter_freshDatabaseSupportsPerOccurrenceCounter();
+    void pomodoroCounter_incrementCreatesPlannedRowWithoutChangingEffectiveStatus();
+    void pomodoroCounter_incrementOnRunningKeepsStatusAndActualStart();
+    void upsert_startAndCompleteKeepCounterRowIdAndTimestamps();
+    void upsert_rejectedTransitionsDoNotTouchCounter();
+    void pomodoroCounter_occurrencesOfSeriesCountIndependently();
+    void pomodoroCounter_incrementForMissingEventOrInvalidDateWritesNothing();
+    void pomodoroCounter_rescheduledCopyStartsAtZero();
+    void pomodoroCounter_removeEventDeletesCounters();
+    void pomodoroCounter_persistsAcrossReopen();
+    void pomodoroCounter_legacyEventLevelCounterIsIndependent();
+    void pomodoroCounter_oldSchemaStaysUnsupportedAndUntouched();
+
 private:
+    // Создаёт файл БД "старой" схемы: таблица event_executions БЕЗ столбца
+    // pomodoros_completed (как у базы, созданной до D3b). Остальные таблицы
+    // создаст сам EventManager при открытии.
+    void createOldSchemaExecutionsDatabase(const QString &path);
+
     // Хелперы Этапа D. Сырой SQL нужен, чтобы создавать состояния, которых
     // нет в UI (Postponed/Cancelled), и чтобы смоделировать сбой удаления.
     void insertRawExecution(int eventId, const QDate &date, const QString &status);
@@ -2115,6 +2134,373 @@ void TestEventManager::removeEvent_failureRollsBackEverything()
     Event stillThere;
     QVERIFY(m_manager->eventById(id, stillThere));        // событие на месте
     QCOMPARE(countRows("event_executions", id), 1);       // и execution-запись тоже - откат сработал
+}
+
+// ---------------------------------------------------------------------------
+// Этап D3b, шаг 1
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// Есть ли столбец в таблице - читает схему напрямую, мимо EventManager.
+bool tableHasColumn(const QString &connectionName, const QString &table, const QString &column)
+{
+    QSqlQuery query(QSqlDatabase::database(connectionName));
+    if (!query.exec(QStringLiteral("PRAGMA table_info(%1)").arg(table)))
+        return false;
+    while (query.next()) {
+        if (query.value(QStringLiteral("name")).toString() == column)
+            return true;
+    }
+    return false;
+}
+
+int rowCountForEvent(const QString &connectionName, const QString &table, int eventId)
+{
+    QSqlQuery query(QSqlDatabase::database(connectionName));
+    query.prepare(QStringLiteral("SELECT COUNT(*) FROM %1 WHERE event_id = :id").arg(table));
+    query.bindValue(":id", eventId);
+    if (!query.exec() || !query.next())
+        return -1;
+    return query.value(0).toInt();
+}
+
+} // namespace
+
+void TestEventManager::createOldSchemaExecutionsDatabase(const QString &path)
+{
+    const QString fixtureConnection = QStringLiteral("test_old_schema_fixture");
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", fixtureConnection);
+        db.setDatabaseName(path);
+        QVERIFY(db.open());
+
+        QSqlQuery query(db);
+        QVERIFY(query.exec(
+            "CREATE TABLE event_executions ("
+            "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            "  event_id INTEGER NOT NULL,"
+            "  occurrence_date TEXT NOT NULL,"
+            "  status TEXT NOT NULL DEFAULT 'planned',"
+            "  actual_start TEXT,"
+            "  actual_end TEXT,"
+            "  UNIQUE(event_id, occurrence_date)"
+            ")"));
+        db.close();
+    }
+    QSqlDatabase::removeDatabase(fixtureConnection);
+}
+
+void TestEventManager::pomodoroCounter_freshDatabaseSupportsPerOccurrenceCounter()
+{
+    QVERIFY(m_manager->perOccurrencePomodoroSupported());
+    QVERIFY(tableHasColumn(m_connectionName, "event_executions", "pomodoros_completed"));
+
+    const QDate date(2026, 9, 21);
+    const int id = m_manager->addEvent(makeOneTimeEvent("Task", date, QTime(9, 0), QTime(10, 0)));
+    QCOMPARE(m_manager->pomodoroCountForOccurrence(id, date), 0); // записи нет - 0, и запись не создаётся
+    QCOMPARE(countRows("event_executions", id), 0);
+}
+
+void TestEventManager::pomodoroCounter_incrementCreatesPlannedRowWithoutChangingEffectiveStatus()
+{
+    const QDate date(2026, 9, 21);
+    const int id = m_manager->addEvent(makeOneTimeEvent("Task", date, QTime(9, 0), QTime(10, 0)));
+
+    QVERIFY(m_manager->incrementPomodoroCountForOccurrence(id, date));
+    QCOMPARE(m_manager->pomodoroCountForOccurrence(id, date), 1);
+
+    EventExecution execution;
+    QVERIFY(m_manager->executionForOccurrence(id, date, execution));
+    QCOMPARE(execution.status, ExecutionStatus::Planned);
+    QVERIFY(!execution.actualStart.isValid());
+    QVERIFY(!execution.actualEnd.isValid());
+    QCOMPARE(execution.pomodorosCompleted, 1);
+
+    // Planned-запись равносильна "ничего не произошло": эффективный статус
+    // по-прежнему определяется временем.
+    QCOMPARE(m_manager->effectiveStatus(id, date, QTime(9, 0), QTime(10, 0), QDateTime(date, QTime(8, 0))),
+             ExecutionStatus::Planned);
+    QCOMPARE(m_manager->effectiveStatus(id, date, QTime(9, 0), QTime(10, 0), QDateTime(date, QTime(14, 0))),
+             ExecutionStatus::Missed);
+
+    // И Start (защита D1) из такой записи разрешён, счётчик сохраняется.
+    QVERIFY(m_manager->startOccurrence(id, date, QDateTime(date, QTime(9, 5))));
+    QCOMPARE(m_manager->pomodoroCountForOccurrence(id, date), 1);
+}
+
+void TestEventManager::pomodoroCounter_incrementOnRunningKeepsStatusAndActualStart()
+{
+    const QDate date(2026, 9, 21);
+    const int id = m_manager->addEvent(makeOneTimeEvent("Task", date, QTime(9, 0), QTime(10, 0)));
+    const QDateTime started(date, QTime(9, 5));
+    QVERIFY(m_manager->startOccurrence(id, date, started));
+
+    QVERIFY(m_manager->incrementPomodoroCountForOccurrence(id, date));
+    QVERIFY(m_manager->incrementPomodoroCountForOccurrence(id, date));
+
+    EventExecution execution;
+    QVERIFY(m_manager->executionForOccurrence(id, date, execution));
+    QCOMPARE(execution.status, ExecutionStatus::Running);
+    QCOMPARE(execution.actualStart, started);
+    QVERIFY(!execution.actualEnd.isValid());
+    QCOMPARE(execution.pomodorosCompleted, 2);
+    QCOMPARE(countRows("event_executions", id), 1); // новая строка не создавалась
+}
+
+void TestEventManager::upsert_startAndCompleteKeepCounterRowIdAndTimestamps()
+{
+    // Регрессия INSERT OR REPLACE: Start/Complete не должны ни сбрасывать
+    // счётчик, ни менять id строки, ни затирать отметки времени сверх
+    // предусмотренной логикой перехода.
+    const QDate date(2026, 9, 21);
+    const int id = m_manager->addEvent(makeOneTimeEvent("Task", date, QTime(9, 0), QTime(10, 0)));
+
+    QVERIFY(m_manager->incrementPomodoroCountForOccurrence(id, date));
+    QVERIFY(m_manager->incrementPomodoroCountForOccurrence(id, date));
+
+    EventExecution before;
+    QVERIFY(m_manager->executionForOccurrence(id, date, before));
+    QCOMPARE(before.pomodorosCompleted, 2);
+    const int rowId = before.id;
+    QVERIFY(rowId > 0);
+
+    // Start
+    const QDateTime started(date, QTime(9, 5));
+    QVERIFY(m_manager->startOccurrence(id, date, started));
+    EventExecution running;
+    QVERIFY(m_manager->executionForOccurrence(id, date, running));
+    QCOMPARE(running.id, rowId);
+    QCOMPARE(running.status, ExecutionStatus::Running);
+    QCOMPARE(running.actualStart, started);
+    QVERIFY(!running.actualEnd.isValid());
+    QCOMPARE(running.pomodorosCompleted, 2);
+
+    // Ещё один pomodoro во время выполнения.
+    QVERIFY(m_manager->incrementPomodoroCountForOccurrence(id, date));
+    QVERIFY(m_manager->executionForOccurrence(id, date, running));
+    QCOMPARE(running.status, ExecutionStatus::Running);
+    QCOMPARE(running.actualStart, started);
+    QCOMPARE(running.pomodorosCompleted, 3);
+
+    // Complete
+    const QDateTime completed(date, QTime(9, 50));
+    QVERIFY(m_manager->completeOccurrence(id, date, completed));
+    EventExecution done;
+    QVERIFY(m_manager->executionForOccurrence(id, date, done));
+    QCOMPARE(done.id, rowId);
+    QCOMPARE(done.status, ExecutionStatus::Completed);
+    QCOMPARE(done.actualStart, started);   // сохранён из Running
+    QCOMPARE(done.actualEnd, completed);
+    QCOMPARE(done.pomodorosCompleted, 3);
+
+    // Таймер может доработать уже после Complete - запись завершённой задачи
+    // при этом не меняется, растёт только счётчик.
+    QVERIFY(m_manager->incrementPomodoroCountForOccurrence(id, date));
+    EventExecution afterTimer;
+    QVERIFY(m_manager->executionForOccurrence(id, date, afterTimer));
+    QCOMPARE(afterTimer.id, rowId);
+    QCOMPARE(afterTimer.status, ExecutionStatus::Completed);
+    QCOMPARE(afterTimer.actualStart, started);
+    QCOMPARE(afterTimer.actualEnd, completed);
+    QCOMPARE(afterTimer.pomodorosCompleted, 4);
+
+    QCOMPARE(countRows("event_executions", id), 1);
+}
+
+void TestEventManager::upsert_rejectedTransitionsDoNotTouchCounter()
+{
+    const QDate date(2026, 9, 21);
+    const int id = m_manager->addEvent(makeOneTimeEvent("Task", date, QTime(9, 0), QTime(10, 0)));
+    const QDateTime started(date, QTime(9, 5));
+    const QDateTime completed(date, QTime(9, 50));
+    QVERIFY(m_manager->startOccurrence(id, date, started));
+    QVERIFY(m_manager->incrementPomodoroCountForOccurrence(id, date));
+    QVERIFY(m_manager->completeOccurrence(id, date, completed));
+
+    EventExecution before;
+    QVERIFY(m_manager->executionForOccurrence(id, date, before));
+
+    // Отклонённые переходы D1 не должны менять ни запись, ни счётчик.
+    QVERIFY(!m_manager->startOccurrence(id, date, QDateTime(date, QTime(11, 0))));
+    QVERIFY(!m_manager->completeOccurrence(id, date, QDateTime(date, QTime(15, 0))));
+
+    EventExecution after;
+    QVERIFY(m_manager->executionForOccurrence(id, date, after));
+    QCOMPARE(after.id, before.id);
+    QCOMPARE(after.status, ExecutionStatus::Completed);
+    QCOMPARE(after.actualStart, started);
+    QCOMPARE(after.actualEnd, completed);
+    QCOMPARE(after.pomodorosCompleted, 1);
+}
+
+void TestEventManager::pomodoroCounter_occurrencesOfSeriesCountIndependently()
+{
+    const QDate monday(2026, 9, 21);
+    const QDate nextMonday(2026, 9, 28);
+    const int id = m_manager->addEvent(makeSeries("Weekly", monday, RecurrenceType::Weekly));
+
+    QVERIFY(m_manager->incrementPomodoroCountForOccurrence(id, monday));
+    QVERIFY(m_manager->incrementPomodoroCountForOccurrence(id, monday));
+    QVERIFY(m_manager->incrementPomodoroCountForOccurrence(id, nextMonday));
+
+    QCOMPARE(m_manager->pomodoroCountForOccurrence(id, monday), 2);
+    QCOMPARE(m_manager->pomodoroCountForOccurrence(id, nextMonday), 1);
+    QCOMPARE(m_manager->pomodoroCountForOccurrence(id, monday.addDays(14)), 0); // третье вхождение - не тронуто
+
+    // Унаследованный счётчик уровня события при этом не растёт.
+    Event stored;
+    QVERIFY(m_manager->eventById(id, stored));
+    QCOMPARE(stored.pomodorosCompleted, 0);
+
+    // Start/Complete одного вхождения не задевают счётчик другого.
+    QVERIFY(m_manager->startOccurrence(id, monday, QDateTime(monday, QTime(9, 0))));
+    QVERIFY(m_manager->completeOccurrence(id, monday, QDateTime(monday, QTime(10, 0))));
+    QCOMPARE(m_manager->pomodoroCountForOccurrence(id, monday), 2);
+    QCOMPARE(m_manager->pomodoroCountForOccurrence(id, nextMonday), 1);
+}
+
+void TestEventManager::pomodoroCounter_incrementForMissingEventOrInvalidDateWritesNothing()
+{
+    const QDate date(2026, 9, 21);
+
+    // Несуществующее событие (например, удалено при работающем таймере).
+    QVERIFY(!m_manager->incrementPomodoroCountForOccurrence(987654, date));
+    QCOMPARE(countRows("event_executions", 987654), 0);
+
+    // Существующее событие, но невалидная дата.
+    const int id = m_manager->addEvent(makeOneTimeEvent("Task", date, QTime(9, 0), QTime(10, 0)));
+    QVERIFY(!m_manager->incrementPomodoroCountForOccurrence(id, QDate()));
+    QCOMPARE(countRows("event_executions", id), 0);
+}
+
+void TestEventManager::pomodoroCounter_rescheduledCopyStartsAtZero()
+{
+    const QDate monday(2026, 9, 21);
+    const QDate nextMonday(2026, 9, 28);
+    const int id = m_manager->addEvent(makeSeries("Weekly", monday, RecurrenceType::Weekly));
+    QVERIFY(m_manager->incrementPomodoroCountForOccurrence(id, monday));
+    QVERIFY(m_manager->incrementPomodoroCountForOccurrence(id, monday));
+    QVERIFY(m_manager->incrementPomodoroCountForOccurrence(id, nextMonday)); // запись Planned - перенос разрешён
+
+    int movedId = -1;
+    QVERIFY(m_manager->rescheduleOccurrence(
+        id, nextMonday, QDate(2026, 9, 29), QTime(12, 0), QTime(13, 0), &movedId, QDateTime(monday, QTime(8, 0))));
+    QVERIFY(movedId > 0);
+
+    // Копия - независимое событие с нулевым счётчиком, остальные вхождения не тронуты.
+    QCOMPARE(m_manager->pomodoroCountForOccurrence(movedId, QDate(2026, 9, 29)), 0);
+    QCOMPARE(m_manager->pomodoroCountForOccurrence(id, monday), 2);
+}
+
+void TestEventManager::pomodoroCounter_removeEventDeletesCounters()
+{
+    const QDate date(2026, 9, 21);
+    const int id = m_manager->addEvent(makeOneTimeEvent("Task", date, QTime(9, 0), QTime(10, 0)));
+    QVERIFY(m_manager->incrementPomodoroCountForOccurrence(id, date));
+    QCOMPARE(countRows("event_executions", id), 1);
+
+    QVERIFY(m_manager->removeEvent(id));
+    QCOMPARE(countRows("event_executions", id), 0);
+    QCOMPARE(m_manager->pomodoroCountForOccurrence(id, date), 0);
+}
+
+void TestEventManager::pomodoroCounter_persistsAcrossReopen()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString dbPath = dir.filePath(QStringLiteral("calendar.db"));
+    const QDate date(2026, 9, 21);
+
+    int id = -1;
+    {
+        EventManager first(dbPath, QStringLiteral("test_counter_first"));
+        QVERIFY(first.perOccurrencePomodoroSupported());
+        id = first.addEvent(makeOneTimeEvent("Task", date, QTime(9, 0), QTime(10, 0)));
+        QVERIFY(id > 0);
+        QVERIFY(first.startOccurrence(id, date, QDateTime(date, QTime(9, 5))));
+        QVERIFY(first.incrementPomodoroCountForOccurrence(id, date));
+        QVERIFY(first.incrementPomodoroCountForOccurrence(id, date));
+    }
+    {
+        EventManager second(dbPath, QStringLiteral("test_counter_second"));
+        QVERIFY(second.perOccurrencePomodoroSupported()); // столбец остался
+        QCOMPARE(second.pomodoroCountForOccurrence(id, date), 2);
+
+        EventExecution execution;
+        QVERIFY(second.executionForOccurrence(id, date, execution));
+        QCOMPARE(execution.status, ExecutionStatus::Running);
+        QCOMPARE(execution.pomodorosCompleted, 2);
+    }
+}
+
+void TestEventManager::pomodoroCounter_legacyEventLevelCounterIsIndependent()
+{
+    const QDate date(2026, 9, 21);
+    const int id = m_manager->addEvent(makeOneTimeEvent("Task", date, QTime(9, 0), QTime(10, 0)));
+
+    QVERIFY(m_manager->incrementPomodoroCount(id)); // унаследованный путь работает как раньше
+    Event stored;
+    QVERIFY(m_manager->eventById(id, stored));
+    QCOMPARE(stored.pomodorosCompleted, 1);
+    QCOMPARE(m_manager->pomodoroCountForOccurrence(id, date), 0); // счётчик вхождения не затронут
+
+    QVERIFY(m_manager->incrementPomodoroCountForOccurrence(id, date));
+    QVERIFY(m_manager->eventById(id, stored));
+    QCOMPARE(stored.pomodorosCompleted, 1); // а унаследованный - не затронут новым
+    QCOMPARE(m_manager->pomodoroCountForOccurrence(id, date), 1);
+}
+
+void TestEventManager::pomodoroCounter_oldSchemaStaysUnsupportedAndUntouched()
+{
+    // База, созданная до D3b: столбца нет. На этом шаге миграции ещё нет -
+    // приложение должно остаться на старом счётчике, а база не меняться.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString dbPath = dir.filePath(QStringLiteral("old.db"));
+    createOldSchemaExecutionsDatabase(dbPath);
+
+    const QString connection = QStringLiteral("test_old_schema_manager");
+    const QDate date(2026, 9, 21);
+    {
+        EventManager manager(dbPath, connection);
+        QVERIFY(!manager.perOccurrencePomodoroSupported());
+        QVERIFY(!tableHasColumn(connection, "event_executions", "pomodoros_completed")); // не добавлен
+
+        const int id = manager.addEvent(makeOneTimeEvent("Task", date, QTime(9, 0), QTime(10, 0)));
+        QVERIFY(id > 0);
+
+        // Новый API отключён и ничего не пишет.
+        QCOMPARE(manager.pomodoroCountForOccurrence(id, date), 0);
+        QVERIFY(!manager.incrementPomodoroCountForOccurrence(id, date));
+        QCOMPARE(rowCountForEvent(connection, "event_executions", id), 0);
+
+        // upsert работает на старой схеме: Start и Complete, id строки стабилен.
+        const QDateTime started(date, QTime(9, 5));
+        const QDateTime completed(date, QTime(9, 50));
+        QVERIFY(manager.startOccurrence(id, date, started));
+        EventExecution running;
+        QVERIFY(manager.executionForOccurrence(id, date, running));
+        QCOMPARE(running.status, ExecutionStatus::Running);
+        QCOMPARE(running.pomodorosCompleted, 0);
+
+        QVERIFY(manager.completeOccurrence(id, date, completed));
+        EventExecution done;
+        QVERIFY(manager.executionForOccurrence(id, date, done));
+        QCOMPARE(done.id, running.id);
+        QCOMPARE(done.status, ExecutionStatus::Completed);
+        QCOMPARE(done.actualStart, started);
+        QCOMPARE(done.actualEnd, completed);
+        QCOMPARE(rowCountForEvent(connection, "event_executions", id), 1);
+
+        // Унаследованный счётчик продолжает работать.
+        QVERIFY(manager.incrementPomodoroCount(id));
+        Event stored;
+        QVERIFY(manager.eventById(id, stored));
+        QCOMPARE(stored.pomodorosCompleted, 1);
+
+        QVERIFY(!tableHasColumn(connection, "event_executions", "pomodoros_completed")); // по-прежнему нет
+    }
 }
 
 QTEST_MAIN(TestEventManager)

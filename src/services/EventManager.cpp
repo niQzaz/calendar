@@ -175,6 +175,7 @@ EventManager::EventManager(const QString &databasePath, const QString &connectio
         "  status TEXT NOT NULL DEFAULT 'planned',"
         "  actual_start TEXT,"
         "  actual_end TEXT,"
+        "  pomodoros_completed INTEGER NOT NULL DEFAULT 0,"
         "  UNIQUE(event_id, occurrence_date)"
         ")"
     )) {
@@ -220,6 +221,19 @@ EventManager::EventManager(const QString &databasePath, const QString &connectio
         if (!existingColumns.contains(migration.name)) {
             if (!query.exec(migration.alterSql))
                 qWarning() << "Migration failed for column" << migration.name << ":" << query.lastError().text();
+        }
+    }
+
+    // Stage D3b: счётчик Pomodoro по вхождению доступен, только если столбец
+    // реально есть. Для базы, созданной до D3b, его пока нет (его добавит
+    // миграция следующего шага) - тогда остаёмся на старом счётчике и
+    // новый API в базу не пишет. Если проверить не удалось - считаем, что
+    // столбца нет (безопасный вариант).
+    m_perOccurrencePomodoro = false;
+    if (query.exec("PRAGMA table_info(event_executions)")) {
+        while (query.next()) {
+            if (query.value("name").toString() == QLatin1String("pomodoros_completed"))
+                m_perOccurrencePomodoro = true;
         }
     }
 }
@@ -693,33 +707,147 @@ bool EventManager::executionForOccurrence(int eventId, const QDate &occurrenceDa
     outExecution.actualEnd = actualEndStr.isEmpty()
         ? QDateTime() : QDateTime::fromString(actualEndStr, Qt::ISODate);
 
+    // Stage D3b: на базе без столбца поле не читаем вовсе (обращение к
+    // несуществующему имени поля печатает предупреждение Qt при каждом вызове).
+    outExecution.pomodorosCompleted = m_perOccurrencePomodoro
+        ? query.value("pomodoros_completed").toInt()
+        : 0;
+
     return true;
 }
 
 bool EventManager::upsertExecution(const EventExecution &execution)
 {
-    QSqlQuery query(QSqlDatabase::database(m_connectionName));
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
 
-    // INSERT OR REPLACE полагается на UNIQUE(event_id, occurrence_date) -
-    // существующая строка (если была) удаляется и вставляется заново
-    // целиком; execution.id при этом не сохраняется (у replaced-строки
-    // будет новый id), но нигде за пределами этого класса id execution-
-    // записи не используется, так что это не проблема.
-    query.prepare(
-        "INSERT OR REPLACE INTO event_executions "
+    // Stage D3b: UPDATE существующей строки вместо INSERT OR REPLACE.
+    // REPLACE удаляет конфликтующую строку и вставляет новую целиком, из-за
+    // чего столбцы вне списка INSERT (pomodoros_completed) сбрасывались бы в
+    // DEFAULT, а id менялся. UPDATE трогает только три перечисленных поля.
+    // Значения actual_start/actual_end записываются как есть (невалидные -
+    // как NULL), то есть для этих полей семантика прежняя: запись целиком
+    // отражает переданное состояние, а решение, что именно туда класть,
+    // принимают startOccurrence()/completeOccurrence().
+    QSqlQuery update(db);
+    update.prepare(
+        "UPDATE event_executions SET status = :status, actual_start = :actual_start, "
+        "actual_end = :actual_end "
+        "WHERE event_id = :event_id AND occurrence_date = :occurrence_date"
+    );
+    update.bindValue(":status", executionStatusToString(execution.status));
+    update.bindValue(":actual_start",
+        execution.actualStart.isValid() ? QVariant(execution.actualStart.toString(Qt::ISODate)) : QVariant());
+    update.bindValue(":actual_end",
+        execution.actualEnd.isValid() ? QVariant(execution.actualEnd.toString(Qt::ISODate)) : QVariant());
+    update.bindValue(":event_id", execution.eventId);
+    update.bindValue(":occurrence_date", execution.occurrenceDate.toString(Qt::ISODate));
+
+    if (!update.exec()) {
+        qWarning() << "Failed to update execution state:" << update.lastError().text();
+        return false;
+    }
+    if (update.numRowsAffected() > 0)
+        return true; // строка была - обновлена на месте, id и счётчик сохранены
+
+    // Строки ещё нет (по вхождению раньше не было действий) - создаём.
+    QSqlQuery insert(db);
+    insert.prepare(
+        "INSERT INTO event_executions "
         "(event_id, occurrence_date, status, actual_start, actual_end) "
         "VALUES (:event_id, :occurrence_date, :status, :actual_start, :actual_end)"
     );
-    query.bindValue(":event_id", execution.eventId);
-    query.bindValue(":occurrence_date", execution.occurrenceDate.toString(Qt::ISODate));
-    query.bindValue(":status", executionStatusToString(execution.status));
-    query.bindValue(":actual_start",
+    insert.bindValue(":event_id", execution.eventId);
+    insert.bindValue(":occurrence_date", execution.occurrenceDate.toString(Qt::ISODate));
+    insert.bindValue(":status", executionStatusToString(execution.status));
+    insert.bindValue(":actual_start",
         execution.actualStart.isValid() ? QVariant(execution.actualStart.toString(Qt::ISODate)) : QVariant());
-    query.bindValue(":actual_end",
+    insert.bindValue(":actual_end",
         execution.actualEnd.isValid() ? QVariant(execution.actualEnd.toString(Qt::ISODate)) : QVariant());
 
-    if (!query.exec()) {
-        qWarning() << "Failed to save execution state:" << query.lastError().text();
+    if (!insert.exec()) {
+        qWarning() << "Failed to save execution state:" << insert.lastError().text();
+        return false;
+    }
+
+    return true;
+}
+
+int EventManager::pomodoroCountForOccurrence(int eventId, const QDate &occurrenceDate) const
+{
+    if (!m_perOccurrencePomodoro)
+        return 0;
+
+    QSqlQuery query(QSqlDatabase::database(m_connectionName));
+    query.prepare(
+        "SELECT pomodoros_completed FROM event_executions "
+        "WHERE event_id = :event_id AND occurrence_date = :occurrence_date"
+    );
+    query.bindValue(":event_id", eventId);
+    query.bindValue(":occurrence_date", occurrenceDate.toString(Qt::ISODate));
+
+    if (!query.exec() || !query.next())
+        return 0;
+
+    return query.value(0).toInt();
+}
+
+bool EventManager::incrementPomodoroCountForOccurrence(int eventId, const QDate &occurrenceDate)
+{
+    // Пока столбца нет в базе, новый API ничего не пишет (см. объявление).
+    if (!m_perOccurrencePomodoro || !occurrenceDate.isValid())
+        return false;
+
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+    if (!db.transaction()) {
+        qWarning() << "Failed to start transaction for pomodoro count:" << db.lastError().text();
+        return false;
+    }
+
+    // Событие должно существовать - иначе (например, его удалили при
+    // работающем таймере) INSERT ниже создал бы осиротевшую запись.
+    QSqlQuery exists(db);
+    exists.prepare("SELECT 1 FROM events WHERE id = :id");
+    exists.bindValue(":id", eventId);
+    if (!exists.exec() || !exists.next()) {
+        db.rollback();
+        return false;
+    }
+
+    const QString dateText = occurrenceDate.toString(Qt::ISODate);
+
+    QSqlQuery update(db);
+    update.prepare(
+        "UPDATE event_executions SET pomodoros_completed = pomodoros_completed + 1 "
+        "WHERE event_id = :event_id AND occurrence_date = :occurrence_date"
+    );
+    update.bindValue(":event_id", eventId);
+    update.bindValue(":occurrence_date", dateText);
+    if (!update.exec()) {
+        qWarning() << "Failed to increment occurrence pomodoro count:" << update.lastError().text();
+        db.rollback();
+        return false;
+    }
+
+    if (update.numRowsAffected() == 0) {
+        // Записи по вхождению ещё нет - создаём Planned-запись со счётчиком 1.
+        QSqlQuery insert(db);
+        insert.prepare(
+            "INSERT INTO event_executions (event_id, occurrence_date, status, pomodoros_completed) "
+            "VALUES (:event_id, :occurrence_date, :status, 1)"
+        );
+        insert.bindValue(":event_id", eventId);
+        insert.bindValue(":occurrence_date", dateText);
+        insert.bindValue(":status", executionStatusToString(ExecutionStatus::Planned));
+        if (!insert.exec()) {
+            qWarning() << "Failed to create occurrence pomodoro record:" << insert.lastError().text();
+            db.rollback();
+            return false;
+        }
+    }
+
+    if (!db.commit()) {
+        qWarning() << "Failed to commit pomodoro count:" << db.lastError().text();
+        db.rollback();
         return false;
     }
 

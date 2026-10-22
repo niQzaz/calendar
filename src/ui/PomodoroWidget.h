@@ -72,11 +72,21 @@ private slots:
     void onModeChanged(PomodoroMode mode);
     void onPomodoroCompleted(int totalCompleted);
 
+    // Stage D3a - фаза дошла до нуля (ровно один раз за фазу): показываем
+    // уведомление. Раньше оно жило в onModeChanged() и срабатывало при любой
+    // смене режима, в том числе при "Start Pomodoro" (ложное "Break finished").
+    void onPhaseElapsed(PomodoroMode finishedMode);
+
 private:
-    static QString formatTime(int totalSeconds);
     static QString modeDisplayName(PomodoroMode mode);
     void setRunningButtonsState(bool running);
     void updateModeDisplay(PomodoroMode mode); // только текст/кнопки, без уведомления
+
+    // Stage D3a - кнопка ручного перехода между фазами: "Take break" в Work
+    // (активна только когда рабочая фаза дошла до нуля) и "Back to work" в
+    // перерыве. Сама только отражает состояние PomodoroTimer - допустимость
+    // перехода проверяет и сам таймер.
+    void updateNextPhaseButton();
 
     PomodoroTimer *m_timer;
     NotificationService *m_notificationService = nullptr;
@@ -91,4 +101,5 @@ private:
     QPushButton *m_startButton = nullptr;
     QPushButton *m_pauseButton = nullptr;
     QPushButton *m_resetButton = nullptr;
+    QPushButton *m_nextPhaseButton = nullptr;
 };

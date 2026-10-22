@@ -33,6 +33,7 @@ PomodoroWidget::PomodoroWidget(AppSettings *settings, NotificationService *notif
     m_pauseButton = new QPushButton("Pause", this);
     m_resetButton = new QPushButton("Reset", this);
     m_pauseButton->setEnabled(false);
+    m_nextPhaseButton = new QPushButton("Take break", this);
 
     auto *buttonsLayout = new QHBoxLayout();
     buttonsLayout->addWidget(m_startCurrentTaskButton);
@@ -46,12 +47,14 @@ PomodoroWidget::PomodoroWidget(AppSettings *settings, NotificationService *notif
     rootLayout->addWidget(m_modeLabel);
     rootLayout->addWidget(m_timeLabel);
     rootLayout->addLayout(buttonsLayout);
+    rootLayout->addWidget(m_nextPhaseButton);
     rootLayout->addWidget(m_completedLabel);
     rootLayout->addStretch();
 
     connect(m_timer, &PomodoroTimer::tick, this, &PomodoroWidget::onTick);
     connect(m_timer, &PomodoroTimer::modeChanged, this, &PomodoroWidget::onModeChanged);
     connect(m_timer, &PomodoroTimer::pomodoroCompleted, this, &PomodoroWidget::onPomodoroCompleted);
+    connect(m_timer, &PomodoroTimer::phaseElapsed, this, &PomodoroWidget::onPhaseElapsed);
 
     connect(m_startCurrentTaskButton, &QPushButton::clicked, this, &PomodoroWidget::startCurrentTaskRequested);
     connect(m_startButton, &QPushButton::clicked, this, &PomodoroWidget::toggleStartPause);
@@ -59,12 +62,16 @@ PomodoroWidget::PomodoroWidget(AppSettings *settings, NotificationService *notif
     connect(m_resetButton, &QPushButton::clicked, this, [this]() {
         m_timer->reset();
         setRunningButtonsState(false);
+        updateNextPhaseButton(); // reset начинает фазу заново - флаг завершения сброшен
+    });
+    connect(m_nextPhaseButton, &QPushButton::clicked, this, [this]() {
+        // Переключает режим вручную и НЕ запускает отсчёт (запуск - Start).
+        // Допустимость проверяет сам PomodoroTimer; modeChanged обновит
+        // подписи и кнопки через updateModeDisplay().
+        m_timer->startNextPhase();
     });
 
     // Начальное отображение: режим Work, полное время, 0 завершённых.
-    // Здесь именно updateModeDisplay(), а не onModeChanged() - последний
-    // ещё и шлёт уведомление, а при отрисовке начального состояния
-    // никакого уведомления быть не должно (фаза ведь не "закончилась").
     updateModeDisplay(m_timer->mode());
     onTick(m_timer->remainingSeconds());
     onPomodoroCompleted(m_timer->completedPomodoros());
@@ -108,32 +115,51 @@ void PomodoroWidget::setRunningButtonsState(bool running)
 
 void PomodoroWidget::onTick(int remainingSeconds)
 {
-    m_timeLabel->setText(formatTime(remainingSeconds));
+    // Остаток со знаком: после нуля фаза идёт в минус ("-05:00").
+    m_timeLabel->setText(formatPomodoroTime(remainingSeconds));
 }
 
 void PomodoroWidget::onModeChanged(PomodoroMode mode)
 {
+    // Только отображение. Уведомления отсюда убраны (Stage D3a): modeChanged
+    // эмитится и при "Start Pomodoro" (startFresh), и при ручном переходе -
+    // это не "фаза закончилась". Для уведомлений есть phaseElapsed().
     updateModeDisplay(mode);
+}
 
-    // Уведомляем только здесь - в слоте, подключённом к реальному сигналу
-    // PomodoroTimer::modeChanged, который срабатывает именно при завершении
-    // фазы, а не при первичной отрисовке виджета.
-    if (m_notificationService) {
-        if (mode == PomodoroMode::Work)
-            m_notificationService->showNotification("Break finished", "Time to focus again.");
-        else
-            m_notificationService->showNotification("Pomodoro finished", "Time for a break.");
-    }
+void PomodoroWidget::onPhaseElapsed(PomodoroMode finishedMode)
+{
+    updateNextPhaseButton(); // Work дошёл до нуля - "Take break" становится активной
+
+    if (!m_notificationService)
+        return;
+
+    if (finishedMode == PomodoroMode::Work)
+        m_notificationService->showNotification("Pomodoro finished", "Time for a break.");
+    else
+        m_notificationService->showNotification("Break finished", "Time to focus again.");
 }
 
 void PomodoroWidget::updateModeDisplay(PomodoroMode mode)
 {
     m_modeLabel->setText(modeDisplayName(mode).toUpper());
 
-    // Смена режима означает, что фаза закончилась и таймер сам
-    // остановился (см. PomodoroTimer::onTimeout) - возвращаем кнопки
-    // в состояние "готов к запуску следующей фазы".
+    // Смена режима происходит только при startFresh()/startNextPhase(), и в
+    // обоих случаях таймер на этот момент остановлен (startFresh после смены
+    // режима сам запускает отсчёт - startForTask() затем выставит "running").
     setRunningButtonsState(false);
+    updateNextPhaseButton();
+}
+
+void PomodoroWidget::updateNextPhaseButton()
+{
+    if (m_timer->mode() == PomodoroMode::Work) {
+        m_nextPhaseButton->setText("Take break");
+        m_nextPhaseButton->setEnabled(m_timer->isPhaseElapsed());
+    } else {
+        m_nextPhaseButton->setText("Back to work");
+        m_nextPhaseButton->setEnabled(true); // перерыв можно пропустить
+    }
 }
 
 void PomodoroWidget::onPomodoroCompleted(int totalCompleted)
@@ -146,15 +172,6 @@ void PomodoroWidget::onPomodoroCompleted(int totalCompleted)
     // PomodoroWidget.
     if (m_linkedEventId != -1)
         emit pomodoroCompletedForEvent(m_linkedEventId, m_linkedOccurrenceDate);
-}
-
-QString PomodoroWidget::formatTime(int totalSeconds)
-{
-    const int minutes = totalSeconds / 60;
-    const int seconds = totalSeconds % 60;
-    return QString("%1:%2")
-        .arg(minutes, 2, 10, QChar('0'))
-        .arg(seconds, 2, 10, QChar('0'));
 }
 
 QString PomodoroWidget::modeDisplayName(PomodoroMode mode)

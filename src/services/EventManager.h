@@ -89,7 +89,36 @@ public:
     bool eventById(int id, Event &outEvent) const;
 
     // Увеличивает счётчик завершённых pomodoro для события на 1.
+    //
+    // Stage D3b: это УНАСЛЕДОВАННЫЙ счётчик уровня события (events.
+    // pomodoros_completed, общий на все вхождения серии). Остаётся рабочим -
+    // его используют базы, где ещё нет счётчика по вхождению, и существующие
+    // данные. Пока UI не переключён на счётчик по вхождению (следующие шаги
+    // D3b), поведение приложения прежнее.
     bool incrementPomodoroCount(int id);
+
+    // --- Stage D3b: счётчик Pomodoro ПО ВХОЖДЕНИЮ ---
+    //
+    // Хранится в event_executions.pomodoros_completed по ключу (event_id,
+    // occurrence_date). Доступен только если в базе есть этот столбец (новые
+    // базы создают его сами; для существующих его добавит миграция в
+    // следующем шаге D3b). Пока столбца нет - false, и ничего из API ниже
+    // в базу не пишет: приложение продолжает работать по старому счётчику.
+    bool perOccurrencePomodoroSupported() const { return m_perOccurrencePomodoro; }
+
+    // Сколько pomodoro завершено по вхождению. 0, если записи нет или
+    // столбца нет в базе.
+    int pomodoroCountForOccurrence(int eventId, const QDate &occurrenceDate) const;
+
+    // +1 к счётчику вхождения. false (и ничего не пишет), если столбца нет,
+    // дата невалидна или события с таким id нет (иначе после удаления события
+    // при работающем таймере осталась бы "осиротевшая" запись). Если записи
+    // выполнения по вхождению ещё нет, создаётся запись со статусом Planned
+    // и счётчиком 1: Planned равносилен "ничего не произошло" (см.
+    // resolveExecutionStatus), поэтому эффективный статус и разрешённые
+    // переходы не меняются. Существующую запись (статус, actualStart/End)
+    // не трогает - меняет только счётчик.
+    bool incrementPomodoroCountForOccurrence(int eventId, const QDate &occurrenceDate);
 
     // Все события на дату, отсортированные по времени начала.
     QVector<Event> eventsForDate(const QDate &date) const;
@@ -233,9 +262,20 @@ private:
     // работаем в памяти через eventOccursOnDate(), а не через SQL.
     QVector<Event> allRecurringTemplates() const;
 
-    // INSERT OR REPLACE в event_executions по (event_id, occurrence_date) -
-    // общая часть startOccurrence()/completeOccurrence(), у обоих одна
-    // и та же операция "записать/перезаписать execution-запись целиком".
+    // Stage D3b - есть ли в event_executions столбец pomodoros_completed
+    // (определяется один раз при открытии базы).
+    bool m_perOccurrencePomodoro = false;
+
+    // Записывает статус и actual_start/actual_end по (event_id, occurrence_date) -
+    // общая часть startOccurrence()/completeOccurrence().
+    //
+    // Stage D3b: UPDATE существующей строки, а при отсутствии - INSERT.
+    // Раньше было INSERT OR REPLACE: оно удаляет строку и вставляет заново,
+    // поэтому любой столбец вне списка INSERT (в частности pomodoros_completed)
+    // сбрасывался бы в DEFAULT при каждом Start/Complete, а id строки менялся.
+    // Теперь у существующей строки меняются ТОЛЬКО status/actual_start/
+    // actual_end, id и счётчик сохраняются. Работает на обеих схемах
+    // (со столбцом счётчика и без него).
     bool upsertExecution(const EventExecution &execution);
 
     // true, если вхождение (templateEventId, date) было перенесено
