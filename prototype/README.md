@@ -40,3 +40,23 @@ Confirm explicit Wayland backend (close window manually after checking selection
 env QT_QPA_PLATFORM=wayland ./build-cal01-release/prototype/CalendarQuickPrototype
 ```
 The smoke benchmark includes fixture creation, QML loading, assertions and exit; internal startup-to-first-events ms is a different metric, neither measures first rendered frame. RSS is process peak, not steady-state memory; file size excludes shared Qt libraries and packaging. Do not claim cross-platform performance from these numbers.
+
+### Fallback if GNU time is missing (Linux, Python 3)
+Save as a temporary script or run with python3; no package installation. os.wait4 supplies per-child peak RSS on Linux (KiB). The child inherits stdout/stderr, so startup log is visible.
+```python
+import os
+import time
+import sys
+
+exe = "./build-cal01-release/prototype/CalendarQuickPrototype"
+env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+for i in range(1, 6):
+    print(f"RUN {i}", flush=True)
+    start = time.perf_counter()
+    pid = os.posix_spawn(exe, [exe, "--smoke"], env)
+    _, status, usage = os.wait4(pid, 0)
+    code = os.waitstatus_to_exitcode(status)
+    print(f"elapsed={time.perf_counter()-start:.3f} s peak_RSS={usage.ru_maxrss} KiB exit={code}", flush=True)
+    if code:
+        sys.exit(1)
+```

@@ -1,5 +1,5 @@
 # CAL-01 — Technical feasibility / Qt Quick prototype
-Статус: BLOCKED по оставшимся платформенным проверкам и ADR; Linux build/CTest/визуальный запуск PASS по предоставленным владельцем evidence. Предусловие: CAL-00 runtime baseline пройден на Arch Linux (5/5 CTest suites), владелец принял CAL-00 и разрешил начать CAL-01; исключения согласовываются отдельно. Ветка feat/cal-01-qt-quick-prototype от принятого SHA.
+Статус: BLOCKED по оставшимся платформенным проверкам и ADR; Linux Debug/Release build, CTest, explicit Wayland and manual checklist PASS по evidence владельца; repeated benchmark RSS pending. Предусловие: CAL-00 runtime baseline пройден на Arch Linux (5/5 CTest suites), владелец принял CAL-00 и разрешил начать CAL-01; исключения согласовываются отдельно. Ветка feat/cal-01-qt-quick-prototype от принятого SHA.
 ## Цель
 Проверить, что текущие C++ модели и SQLite работают с Qt Quick на целевых платформах без удаления Widgets. Не выбирать стек заранее окончательно.
 ## Scope и deliverables
@@ -41,5 +41,16 @@
 - Interactive startup log: CAL01 QML loaded; startup-to-first-events ms: 359 (один Debug sample, не время первого отрисованного кадра). Скриншот: NOW, current/next, две дорожки пересечений, событие 12:07–13:12, статус Running и сообщение «Начато», P:1 на завершённом событии, таймер 25:00. Это подтверждает видимый GUI, но не все ручные действия. QPA backend, touch, реальное отключение сети, полный manual checklist, процессный restart не проверены. Smoke прошёл на fixture, включая reopen в том же процессе, fake clock, duplicate transitions; не означает persisted timer или production database testing.
 - Известное предупреждение EventDialog.cpp:99:32 hex escape sequence out of range присутствует в обеих сборках, унаследовано от baseline. Не исправлено в документационном коммите.
 - UI замечания: мелкие подписи сетки, стандартный стиль кнопок, вертикальная компоновка/дублирующий список; финальный дизайн вне scope.
-## CAL-01C — следующий gate
+## CAL-01C — протокол gate
 Зафиксировать SHA, git status, QPA backend (явный QT_QPA_PLATFORM=wayland), Release build с Widgets/Quick, повторить CTest 6/6; измерить 5 запусков --smoke в одинаковом окружении, elapsed wall time и peak RSS (/usr/bin/time -v или -f), размеры бинарников (не полный размер пакета). Отдельно проверить запуск Wayland и manual checklist. Не сравнивать smoke RSS с долгоживущим desktop Widgets как эквивалентные нагрузки. Затем Windows и Android kit/deploy/runtime, ADR остаётся PROPOSED. Никаких source changes или merge в этом evidence commit.
+
+### CAL-01C — результаты 2026-12-15
+Владелец предоставил terminal log и сообщил «Всё работает», в ручном чек-листе отмечены 8/8. Git HEAD 79d7c6ec6c7fdfa063dc0e32b8dc09886d8a4a56, fast-forward от 8dc59af, tracked changes не показаны; untracked build-cal01-base/ и build-cal01-quick/. Исходный код не менялся между Debug и Release. XDG_SESSION_TYPE=wayland.
+- Release configure 2.6s, generate 0.2s, оба targets built; CTest 6/6 PASS, total 0.49s (recurrence 0.01, execution 0.02, event manager 0.15, presets 0.02, timer 0.09, Quick smoke 0.19 s).
+- Явный QT_QPA_PLATFORM=wayland: GUI запущен, startup-to-first-events 335 ms, один sample. Manual 8/8 по отметкам владельца: запуск, выбор, Start, Complete, reopen, timer start, pause, reset. Не независимый CI и не test process restart/Android touch/network-off.
+- Размеры Release binaries: QtCalendarApp 703392 bytes, CalendarQuickPrototype 400904 bytes. Не размер установочного пакета; функциональность неодинакова.
+- Все 5 попыток benchmark не запустили приложение: /usr/bin/time отсутствует. RSS, elapsed smoke и статистика повторных startup не измерены. CAL-01C PARTIAL; fallback Python wait4 в README, без установки пакетов.
+- Предупреждения Release: EventDialog.cpp:99 hex escape; CsvImporter.cpp:418 QList<QString>::removeAt inline -Wstringop-overflow в Qt qarraydataops.h:823. Причина второго не доказана; нужен анализ границ и regression CSV tests в отдельном этапе. Исходники не изменены.
+- Добавлен узкий root /build-cal*/ ignore для локальных экспериментальных build dirs; не удаляет файлы.
+### Далее
+Закрыть RSS benchmark; Windows native kit build/smoke/deployment (CAL-01D), Android kit/APK/lifecycle (CAL-01E), ADR (CAL-01F). До платформенных результатов или явного исключения владельца статус CAL-01 BLOCKED. 
