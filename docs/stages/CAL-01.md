@@ -1,5 +1,5 @@
 # CAL-01 — Technical feasibility / Qt Quick prototype
-Статус: BLOCKED по runtime verification; начальная реализация подготовлена, фактическая сборка/смоук/платформенная матрица ожидаются. Предусловие: CAL-00 runtime baseline пройден на Arch Linux (5/5 CTest suites), владелец принял CAL-00 и разрешил начать CAL-01; исключения согласовываются отдельно. Ветка feat/cal-01-qt-quick-prototype от принятого SHA.
+Статус: BLOCKED по оставшимся платформенным проверкам и ADR; Linux build/CTest/визуальный запуск PASS по предоставленным владельцем evidence. Предусловие: CAL-00 runtime baseline пройден на Arch Linux (5/5 CTest suites), владелец принял CAL-00 и разрешил начать CAL-01; исключения согласовываются отдельно. Ветка feat/cal-01-qt-quick-prototype от принятого SHA.
 ## Цель
 Проверить, что текущие C++ модели и SQLite работают с Qt Quick на целевых платформах без удаления Widgets. Не выбирать стек заранее окончательно.
 ## Scope и deliverables
@@ -21,6 +21,25 @@
 ## Начальная реализация CAL-01A
 - Отдельный optional target CalendarQuickPrototype, default OFF, Qt >=6.5 только для прототипа; Widgets default ON, Android prototype-only вариант через CALENDAR_BUILD_WIDGETS=OFF.
 - DemoController (QObject/QVariantList), Qt Quick NOW/день/пересечения/Start/Complete, временная БД и настройки, fixed demo clock. Используются исходные Event/Execution/EventManager/EventLayout/PomodoroTimer/AppSettings без изменения исходников.
-- Smoke проверяет fixture, исключение, overlap, команды и rejected duplicates, повторное открытие БД, persisted execution/counter и искусственные часы/пауза/suspend; регистрируется шестым CTest на desktop при Qt Test. Код пока не скомпилирован и не запущен. Временно изолированная БД удаляется после выхода; проверка перезапуска процесса как отдельный будущий сценарий. Таймер не пишет счётчики из UI; D3b остаётся вне scope.
-- docs/adr/0001-ui-stack.md: предложенный ADR, без вымышленных замеров. prototype/README.md: команды. Windows/Android packaging и реальная Wayland проверка не выполнены.
+- Smoke проверяет fixture, исключение, overlap, команды и rejected duplicates, повторное открытие БД, persisted execution/counter и искусственные часы/пауза/suspend; регистрируется шестым CTest на desktop при Qt Test. Первоначально код не был скомпилирован и запущен; результат локальной проверки зафиксирован ниже. Временно изолированная БД удаляется после выхода; проверка перезапуска процесса как отдельный будущий сценарий. Таймер не пишет счётчики из UI; D3b остаётся вне scope.
+- docs/adr/0001-ui-stack.md: предложенный ADR, без вымышленных замеров. prototype/README.md: команды. Windows/Android packaging не выполнены; Linux GUI запущен, конкретный QPA backend пока не зафиксирован.
 - Ограничения: нет автоматического теста всех QML bindings/интеракций, ОС/lifecycle и touch; финальный выбор стека не принят.
+
+## CAL-01B — Linux verification
+Источник: предоставленный владельцем вывод терминала и скриншот, не независимый CI run. Ветка feat/cal-01-qt-quick-prototype, ожидаемый исходный SHA 8dc59afd66d513bfa3b072438fb813e40a6a8a1c; git rev-parse HEAD в данном выводе отсутствует, точную привязку checkout подтвердить при следующем замере.
+- Arch Linux; CMake 4.5.1; GNU C++ 16.2.1; Qt 6.12.1; qt6-base/qt6-declarative 6.12.1-1. Debug.
+- Default Widgets configure/generate: 2.0s / 0.1s; build PASS, CTest offscreen 5/5 PASS, total 0.30s.
+- Quick configure/generate: 2.7s / 0.2s; build PASS, оба targets собраны, CTest discovery 6. Quick CTest offscreen: 6/6 PASS, 0 failed, total 0.50s.
+| Suite | Widgets, s | Quick, s |
+|---|---:|---:|
+| test_recurrence | 0.01 | 0.01 |
+| test_execution | 0.02 | 0.02 |
+| test_event_manager | 0.16 | 0.16 |
+| test_reschedule_presets | 0.02 | 0.02 |
+| test_pomodoro_timer | 0.10 | 0.09 |
+| test_quick_prototype_smoke | — | 0.19 |
+- Interactive startup log: CAL01 QML loaded; startup-to-first-events ms: 359 (один Debug sample, не время первого отрисованного кадра). Скриншот: NOW, current/next, две дорожки пересечений, событие 12:07–13:12, статус Running и сообщение «Начато», P:1 на завершённом событии, таймер 25:00. Это подтверждает видимый GUI, но не все ручные действия. QPA backend, touch, реальное отключение сети, полный manual checklist, процессный restart не проверены. Smoke прошёл на fixture, включая reopen в том же процессе, fake clock, duplicate transitions; не означает persisted timer или production database testing.
+- Известное предупреждение EventDialog.cpp:99:32 hex escape sequence out of range присутствует в обеих сборках, унаследовано от baseline. Не исправлено в документационном коммите.
+- UI замечания: мелкие подписи сетки, стандартный стиль кнопок, вертикальная компоновка/дублирующий список; финальный дизайн вне scope.
+## CAL-01C — следующий gate
+Зафиксировать SHA, git status, QPA backend (явный QT_QPA_PLATFORM=wayland), Release build с Widgets/Quick, повторить CTest 6/6; измерить 5 запусков --smoke в одинаковом окружении, elapsed wall time и peak RSS (/usr/bin/time -v или -f), размеры бинарников (не полный размер пакета). Отдельно проверить запуск Wayland и manual checklist. Не сравнивать smoke RSS с долгоживущим desktop Widgets как эквивалентные нагрузки. Затем Windows и Android kit/deploy/runtime, ADR остаётся PROPOSED. Никаких source changes или merge в этом evidence commit.

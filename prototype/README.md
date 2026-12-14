@@ -16,3 +16,27 @@ Expected: baseline 5 suites; Quick build 6 suites including test_quick_prototype
 Interactive: `./build-cal01-quick/prototype/CalendarQuickPrototype`. Verify cards, overlaps, minute-precision 12:07–13:12, select/start/complete, reopen, timer pause/reset. Only the synthetic fixture changes. For strict offscreen smoke inspect CAL01_SMOKE_PASS and warnings. Startup log measures process startup to QML load/first processEvents, not time to visible rendered frame. Record actual Qt/CMake/compiler versions, /usr/bin/time -v smoke memory (if available), binary size, and Wayland run; no SLA set.
 Windows: use installed desktop Qt 6.5+ kit and its matching compiler, configure with Qt kit CMAKE_PREFIX_PATH if necessary; same options and CTest, then deploy with kit's windeployqt and verify QSQLITE and QML imports on clean environment. No result claimed.
 Android: use Android Qt kit's qt-cmake, compatible SDK/NDK/JDK and ABI; set -DCALENDAR_BUILD_WIDGETS=OFF -DCALENDAR_BUILD_QUICK_PROTOTYPE=ON. Use kit deployment tooling to produce/install a debug APK on a test device, inspect logs and lifecycle. Desktop tests are not built on Android. No APK or compatibility claim until actual test.
+
+## CAL-01C — reproducible Linux measurements (fish)
+Run from the prototype branch. Record the exact HEAD and local changes. Do not install packages automatically.
+```fish
+git rev-parse HEAD
+git status --short --branch
+echo $XDG_SESSION_TYPE
+cmake -S . -B build-cal01-release -DCMAKE_BUILD_TYPE=Release -DCALENDAR_BUILD_QUICK_PROTOTYPE=ON
+and cmake --build build-cal01-release --parallel 4
+and env QT_QPA_PLATFORM=offscreen ctest --test-dir build-cal01-release --output-on-failure
+```
+After successful build, five offscreen smoke samples (if GNU time is installed):
+```fish
+for i in (seq 1 5)
+    echo "RUN $i"
+    env QT_QPA_PLATFORM=offscreen /usr/bin/time -f 'elapsed=%e s peak_RSS=%M KiB exit=%x' ./build-cal01-release/prototype/CalendarQuickPrototype --smoke
+end
+stat -c '%n %s bytes' build-cal01-release/QtCalendarApp build-cal01-release/prototype/CalendarQuickPrototype
+```
+Confirm explicit Wayland backend (close window manually after checking selection, complete, reopen, timer start/pause/reset):
+```fish
+env QT_QPA_PLATFORM=wayland ./build-cal01-release/prototype/CalendarQuickPrototype
+```
+The smoke benchmark includes fixture creation, QML loading, assertions and exit; internal startup-to-first-events ms is a different metric, neither measures first rendered frame. RSS is process peak, not steady-state memory; file size excludes shared Qt libraries and packaging. Do not claim cross-platform performance from these numbers.
