@@ -60,3 +60,25 @@ for i in range(1, 6):
     if code:
         sys.exit(1)
 ```
+
+## CAL-01D — Windows verification
+Use native Windows, not WSL. First inventory in PowerShell:
+```powershell
+git --version
+cmake --version
+Get-Command qmake, qmake6, qt-cmake, cl, g++, ninja -ErrorAction SilentlyContinue | Select-Object Name, Source
+Get-ChildItem C:\Qt -Directory -ErrorAction SilentlyContinue
+```
+If Qt is elsewhere, identify its kit root. Choose a matching compiler (MSVC kit with its Visual Studio developer shell, MinGW kit with matching MinGW on PATH); do not mix ABI/toolchains. No installation is authorized by this protocol.
+Clone or fetch in Windows, use branch feat/cal-01-qt-quick-prototype, record git rev-parse HEAD and git status --short --branch. With the kit and generator selected, run separate Release build directories:
+```powershell
+cmake -S . -B build-cal01-win-base -DCMAKE_BUILD_TYPE=Release
+cmake --build build-cal01-win-base --config Release --parallel 4
+ctest --test-dir build-cal01-win-base -C Release -N
+ctest --test-dir build-cal01-win-base -C Release --output-on-failure
+cmake -S . -B build-cal01-win-quick -DCMAKE_BUILD_TYPE=Release -DCALENDAR_BUILD_QUICK_PROTOTYPE=ON
+cmake --build build-cal01-win-quick --config Release --parallel 4
+ctest --test-dir build-cal01-win-quick -C Release -N
+ctest --test-dir build-cal01-win-quick -C Release --output-on-failure
+```
+Set CMAKE_PREFIX_PATH to the installed Qt kit root and choose generator explicitly if needed. Stop on any nonzero exit code. Expected 5 and 6 suites, respectively. Locate CalendarQuickPrototype.exe (path differs by generator); use the matching kit's windeployqt with --qmldir pointing at prototype/ and --release on a COPY in a fresh deployment directory. Verify platform plugin, QSQLITE, QML imports, run --smoke and interactive GUI from deployment dir (ideally without Qt SDK PATH). Record Qt/compiler/CMake versions, actual executable/package sizes, startup and peak working set if available; capture manual checklist and offline test. No claim of Windows support until actual evidence. Android is separate.

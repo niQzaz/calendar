@@ -1,5 +1,5 @@
 # CAL-01 — Technical feasibility / Qt Quick prototype
-Статус: BLOCKED по оставшимся платформенным проверкам и ADR; Linux Debug/Release build, CTest, explicit Wayland and manual checklist PASS по evidence владельца; repeated benchmark RSS pending. Предусловие: CAL-00 runtime baseline пройден на Arch Linux (5/5 CTest suites), владелец принял CAL-00 и разрешил начать CAL-01; исключения согласовываются отдельно. Ветка feat/cal-01-qt-quick-prototype от принятого SHA.
+Статус: BLOCKED по оставшимся платформенным проверкам и ADR; Linux Debug/Release build, CTest, explicit Wayland and manual checklist PASS по evidence владельца; repeated benchmark 5/5 PASS; Windows/Android and final ADR pending. Предусловие: CAL-00 runtime baseline пройден на Arch Linux (5/5 CTest suites), владелец принял CAL-00 и разрешил начать CAL-01; исключения согласовываются отдельно. Ветка feat/cal-01-qt-quick-prototype от принятого SHA.
 ## Цель
 Проверить, что текущие C++ модели и SQLite работают с Qt Quick на целевых платформах без удаления Widgets. Не выбирать стек заранее окончательно.
 ## Scope и deliverables
@@ -53,4 +53,20 @@
 - Предупреждения Release: EventDialog.cpp:99 hex escape; CsvImporter.cpp:418 QList<QString>::removeAt inline -Wstringop-overflow в Qt qarraydataops.h:823. Причина второго не доказана; нужен анализ границ и regression CSV tests в отдельном этапе. Исходники не изменены.
 - Добавлен узкий root /build-cal*/ ignore для локальных экспериментальных build dirs; не удаляет файлы.
 ### Далее
-Закрыть RSS benchmark; Windows native kit build/smoke/deployment (CAL-01D), Android kit/APK/lifecycle (CAL-01E), ADR (CAL-01F). До платформенных результатов или явного исключения владельца статус CAL-01 BLOCKED. 
+RSS benchmark закрыт по последующему evidence ниже; Windows native kit build/smoke/deployment (CAL-01D), Android kit/APK/lifecycle (CAL-01E), ADR (CAL-01F). До платформенных результатов или явного исключения владельца статус CAL-01 BLOCKED. 
+
+### CAL-01C — завершение повторных замеров
+Источник: предоставленный владельцем вывод терминала после fast-forward 79d7c6e → 2cce3cd2f66f50595aa9a423c196b479af864a48; предыдущий Release binary не пересобирался (между коммитами только документация и .gitignore). Python os.posix_spawn + os.wait4, Linux offscreen, Release, 5 последовательных запусков --smoke.
+| Run | Startup-to-first-events ms | Peak RSS MiB | Elapsed s | Exit |
+|---:|---:|---:|---:|---:|
+| 1 | 190 | 73.52 | 0.311 | 0 |
+| 2 | 187 | 73.32 | 0.291 | 0 |
+| 3 | 186 | 73.34 | 0.286 | 0 |
+| 4 | 175 | 73.54 | 0.270 | 0 |
+| 5 | 181 | 73.88 | 0.280 | 0 |
+| Mean | 183.8 | 73.52 | 0.2876 | — |
+| Median | 186 | 73.52 | 0.286 | — |
+Все 5 CAL01_SMOKE_PASS, exit 0; сообщения rejected running/completed — ожидаемые negative checks. RSS range 73.32–73.88 MiB, startup range 175–190 ms. Метрика peak RSS не steady-state, startup не first frame; offscreen не Wayland. Не экстраполировать на полный продукт. CAL-01C PASS. Предыдущая запись PARTIAL является исторической.
+Уточнение ручной проверки: владелец сообщил «Всё работает», а отдельный экспорт восьми отметок не предоставлен; это общее пользовательское подтверждение, не независимый пошаговый журнал. Отдельный network-off тест и process restart не подтверждены.
+### CAL-01D — Windows Verification (NEXT)
+Протокол в prototype/README.md. Сначала инвентаризация уже установленных Qt/CMake/compiler; не устанавливать инструменты без разрешения. Нужен native Windows runner или компьютер владельца; Linux cross-build/WSL не заменяет Windows runtime. Default build 5/5, Quick build 6/6, native GUI, QSQLITE, deployment в чистый каталог, ручной smoke и измерения. На момент записи Windows не запускалась. CAL-01 остаётся BLOCKED до оставшихся gates или явно согласованного исключения; merge не выполнялся.
