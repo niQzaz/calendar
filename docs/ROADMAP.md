@@ -2,7 +2,7 @@
 Порядок предложен по зависимостям, не утверждённые сроки. Каждый этап — отдельная ветка, критерии, evidence и приёмка владельцем. Не начинать следующий функциональный этап до закрытия обязательных gate предыдущего.
 | Этап | Результат / gate |
 |---|---|
-| CAL-00 | Baseline, документация, исходная сборка и пять тестовых suites. Сейчас BLOCKED по runtime; закрыть evidence на Linux. |
+| CAL-00 | Baseline, документация, исходная сборка и пять тестовых suites. Linux Debug: 5/5 CTest suites PASS; REVIEW_REQUIRED, ожидается приёмка владельца. |
 | CAL-01 | Технический прототип Qt Quick, SQLite, CMake, Linux/Windows/Android; decision record по стеку. |
 | CAL-02 | Общий Core / Sql, application façade, валидаторы, regression parity Widgets; версионные migration fixtures. |
 | CAL-03 | Завершить D3b и сохранение Pomodoro-сессий; повторы, execution, транзакции и тесты legacy. |

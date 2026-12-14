@@ -1,5 +1,5 @@
 # CAL-01 — Technical feasibility / Qt Quick prototype
-Статус: PLANNED. Предусловие: CAL-00 runtime baseline закрыт или владелец явно согласовал исключение. Ветка feat/cal-01-qt-quick-prototype от принятого SHA.
+Статус: PLANNED. Предусловие: CAL-00 runtime baseline пройден на Arch Linux (5/5 CTest suites), требуется явная приёмка владельцем перед началом CAL-01; исключения согласовываются отдельно. Ветка feat/cal-01-qt-quick-prototype от принятого SHA.
 ## Цель
 Проверить, что текущие C++ модели и SQLite работают с Qt Quick на целевых платформах без удаления Widgets. Не выбирать стек заранее окончательно.
 ## Scope и deliverables
