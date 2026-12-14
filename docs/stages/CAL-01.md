@@ -1,5 +1,5 @@
 # CAL-01 — Technical feasibility / Qt Quick prototype
-Статус: PLANNED. Предусловие: CAL-00 runtime baseline пройден на Arch Linux (5/5 CTest suites), владелец принял CAL-00 и разрешил начать CAL-01; исключения согласовываются отдельно. Ветка feat/cal-01-qt-quick-prototype от принятого SHA.
+Статус: BLOCKED по runtime verification; начальная реализация подготовлена, фактическая сборка/смоук/платформенная матрица ожидаются. Предусловие: CAL-00 runtime baseline пройден на Arch Linux (5/5 CTest suites), владелец принял CAL-00 и разрешил начать CAL-01; исключения согласовываются отдельно. Ветка feat/cal-01-qt-quick-prototype от принятого SHA.
 ## Цель
 Проверить, что текущие C++ модели и SQLite работают с Qt Quick на целевых платформах без удаления Widgets. Не выбирать стек заранее окончательно.
 ## Scope и deliverables
@@ -17,3 +17,10 @@
 - ADR и миграционный план, отдельная ветка/коммит, без merge. Приёмка владельца обязательна.
 ## Out of scope
 Полная миграция UI, sync, изменение личной SQLite, задачи/цели/проекты, AI, геймификация, OS конфиги, платные сервисы. D3b и persisted timer — отдельные последующие этапы.
+
+## Начальная реализация CAL-01A
+- Отдельный optional target CalendarQuickPrototype, default OFF, Qt >=6.5 только для прототипа; Widgets default ON, Android prototype-only вариант через CALENDAR_BUILD_WIDGETS=OFF.
+- DemoController (QObject/QVariantList), Qt Quick NOW/день/пересечения/Start/Complete, временная БД и настройки, fixed demo clock. Используются исходные Event/Execution/EventManager/EventLayout/PomodoroTimer/AppSettings без изменения исходников.
+- Smoke проверяет fixture, исключение, overlap, команды и rejected duplicates, повторное открытие БД, persisted execution/counter и искусственные часы/пауза/suspend; регистрируется шестым CTest на desktop при Qt Test. Код пока не скомпилирован и не запущен. Временно изолированная БД удаляется после выхода; проверка перезапуска процесса как отдельный будущий сценарий. Таймер не пишет счётчики из UI; D3b остаётся вне scope.
+- docs/adr/0001-ui-stack.md: предложенный ADR, без вымышленных замеров. prototype/README.md: команды. Windows/Android packaging и реальная Wayland проверка не выполнены.
+- Ограничения: нет автоматического теста всех QML bindings/интеракций, ОС/lifecycle и touch; финальный выбор стека не принят.
