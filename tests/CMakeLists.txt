@@ -24,3 +24,7 @@ add_test(NAME test_pomodoro_timer COMMAND test_pomodoro_timer)
 add_executable(test_calendar_commands test_calendar_commands.cpp)
 target_link_libraries(test_calendar_commands PRIVATE Qt6::Test calendar_core)
 add_test(NAME test_calendar_commands COMMAND test_calendar_commands)
+
+add_executable(test_event_validation test_event_validation.cpp)
+target_link_libraries(test_event_validation PRIVATE Qt6::Test calendar_core)
+add_test(NAME test_event_validation COMMAND test_event_validation)

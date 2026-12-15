@@ -22,6 +22,8 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui Sql)
 add_library(calendar_core STATIC
     src/models/Event.h
     src/models/Event.cpp
+    src/models/EventValidation.h
+    src/models/EventValidation.cpp
     src/models/Category.h
     src/models/Execution.h
     src/models/Execution.cpp

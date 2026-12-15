@@ -1,4 +1,5 @@
 #include "EventManager.h"
+#include "models/EventValidation.h"
 
 #include <QSqlDatabase>
 #include <QSqlQuery>
@@ -249,6 +250,12 @@ EventManager::~EventManager()
 
 int EventManager::addEvent(const Event &event)
 {
+    const auto validation = validateEvent(event);
+    if (validation != EventValidationError::None) {
+        qWarning() << "addEvent rejected: invalid event" << static_cast<int>(validation);
+        return -1;
+    }
+
     QSqlQuery query(QSqlDatabase::database(m_connectionName));
     query.prepare(
         "INSERT INTO events (title, date, start_time, end_time, description, "
@@ -326,6 +333,12 @@ QVector<QDate> EventManager::executionConflictsForEdit(const Event &edited) cons
 
 bool EventManager::updateEvent(const Event &event)
 {
+    const auto validation = validateEvent(event);
+    if (validation != EventValidationError::None) {
+        qWarning() << "updateEvent rejected: invalid event" << static_cast<int>(validation);
+        return false;
+    }
+
     // Stage D1: защита истории выполнения - на уровне модели, чтобы её
     // нельзя было обойти ни диалогом редактирования, ни drag-and-drop,
     // ни любым будущим вызывающим кодом.

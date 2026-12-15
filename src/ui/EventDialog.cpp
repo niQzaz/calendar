@@ -1,4 +1,5 @@
 #include "EventDialog.h"
+#include "models/EventValidation.h"
 
 #include <QLineEdit>
 #include <QDateEdit>
@@ -96,7 +97,7 @@ void EventDialog::buildForm()
     m_recurrenceCombo = new QComboBox(this);
     m_recurrenceCombo->addItem("Does not repeat", static_cast<int>(RecurrenceType::None));
     m_recurrenceCombo->addItem("Daily", static_cast<int>(RecurrenceType::Daily));
-    m_recurrenceCombo->addItem("Weekdays (Mon\xE2\x80\x93Fri)", static_cast<int>(RecurrenceType::Weekdays));
+    m_recurrenceCombo->addItem("Weekdays (Mon\xE2\x80\x93" "Fri)", static_cast<int>(RecurrenceType::Weekdays));
     m_recurrenceCombo->addItem("Weekly", static_cast<int>(RecurrenceType::Weekly));
     m_recurrenceCombo->addItem("Custom interval", static_cast<int>(RecurrenceType::Custom));
     connect(m_recurrenceCombo, &QComboBox::currentIndexChanged, this, &EventDialog::onRecurrenceTypeChanged);
@@ -184,22 +185,36 @@ void EventDialog::onRecurrenceTypeChanged(int index)
 
 void EventDialog::onAccept()
 {
-    if (m_titleEdit->text().trimmed().isEmpty()) {
-        QMessageBox::warning(this, "Invalid event", "Please enter an event title.");
+    const auto error = validateEvent(toEvent());
+    QString message;
+    switch (error) {
+    case EventValidationError::None:
+        accept();
         return;
+    case EventValidationError::EmptyTitle:
+        message = QStringLiteral("Please enter an event title.");
+        break;
+    case EventValidationError::InvalidDate:
+        message = QStringLiteral("Please enter a valid event date.");
+        break;
+    case EventValidationError::InvalidStartTime:
+    case EventValidationError::InvalidEndTime:
+        message = QStringLiteral("Please enter valid start and end times.");
+        break;
+    case EventValidationError::InvalidTimeRange:
+        message = QStringLiteral("End time must be after start time.");
+        break;
+    case EventValidationError::InvalidRecurrenceType:
+        message = QStringLiteral("Please select a valid recurrence type.");
+        break;
+    case EventValidationError::InvalidRecurrenceInterval:
+        message = QStringLiteral("Recurrence interval must be at least one day.");
+        break;
+    case EventValidationError::InvalidRecurrenceEndDate:
+        message = QStringLiteral("Recurrence end date must not be earlier than the event date.");
+        break;
     }
-
-    if (m_startTimeEdit->time() >= m_endTimeEdit->time()) {
-        QMessageBox::warning(this, "Invalid event", "End time must be after start time.");
-        return;
-    }
-
-    if (m_hasEndDateCheck->isChecked() && m_recurrenceEndDateEdit->date() < m_dateEdit->date()) {
-        QMessageBox::warning(this, "Invalid event", "Recurrence end date must not be earlier than the event date.");
-        return;
-    }
-
-    accept();
+    QMessageBox::warning(this, "Invalid event", message);
 }
 
 Event EventDialog::toEvent() const

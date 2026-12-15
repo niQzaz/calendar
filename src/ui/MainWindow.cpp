@@ -350,7 +350,10 @@ void MainWindow::openNewEventDialog(const QDate &defaultDate)
     if (dialog.exec() != QDialog::Accepted)
         return;
 
-    m_eventManager.addEvent(dialog.toEvent());
+    if (m_eventManager.addEvent(dialog.toEvent()) <= 0) {
+        QMessageBox::warning(this, "New event", "Couldn't save this event.");
+        return;
+    }
     refreshEventsList();
     refreshCalendarMarkers();
 }
@@ -362,7 +365,10 @@ void MainWindow::openNewEventDialog(const QDate &defaultDate, const QTime &defau
     if (dialog.exec() != QDialog::Accepted)
         return;
 
-    m_eventManager.addEvent(dialog.toEvent());
+    if (m_eventManager.addEvent(dialog.toEvent()) <= 0) {
+        QMessageBox::warning(this, "New event", "Couldn't save this event.");
+        return;
+    }
     refreshEventsList();
     refreshCalendarMarkers();
 }
@@ -848,15 +854,23 @@ void MainWindow::onImportCsvClicked()
     if (answer != QMessageBox::Yes)
         return;
 
-    for (const Event &event : result.validEvents)
-        m_eventManager.addEvent(event);
+    qsizetype imported = 0;
+    for (const Event &event : result.validEvents) {
+        if (m_eventManager.addEvent(event) > 0)
+            ++imported;
+    }
 
     refreshEventsList();
     refreshCalendarMarkers();
 
-    QMessageBox::information(
-        this, "Import CSV", QString("Imported %1 event(s).").arg(result.validEvents.size())
-    );
+    if (imported != result.validEvents.size()) {
+        QMessageBox::warning(this, "Import CSV",
+            QString("Imported %1 event(s); %2 could not be saved.")
+                .arg(imported).arg(result.validEvents.size() - imported));
+    } else {
+        QMessageBox::information(this, "Import CSV",
+            QString("Imported %1 event(s).").arg(imported));
+    }
 }
 
 void MainWindow::applyShortcuts()
