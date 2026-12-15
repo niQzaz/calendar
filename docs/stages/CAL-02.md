@@ -25,3 +25,8 @@ and cmake --build build-cal02-quick --parallel 4
 and env QT_QPA_PLATFORM=offscreen ctest --test-dir build-cal02-quick --output-on-failure
 ```
 Expected 5/5 and 6/6. No personal DB or settings accessed by fixture tests.
+
+## CAL-02A — Linux regression evidence (2026-12-16)
+Owner terminal output: GNU 16.2.1, CMake 4.5.1 (prompt), Debug. Default configure 1.7 s, generate 0.1 s, build PASS, CTest 5/5 PASS (0.30 s). Quick configure 2.1 s, generate 0.1 s, build PASS, CTest 6/6 PASS (0.51 s). Both static libraries linked; existing EventDialog.cpp:99 hex escape warning unchanged. Worktree path and branch match instructions, exact local HEAD not printed; expected 8877734. CAL-02A Linux gate PASS on supplied evidence; new platform regressions not tested.
+## CAL-02B — implementation
+Non-owning CalendarCommands in calendar_core, stable OccurrenceKey (id + date), explicit result for invalid key/time, unavailable occurrence and rejected backend command. NOW delegates existing snapshot, start/complete use EventManager transition rules. Both Widgets and prototype route user commands through façade; demo seed stays direct fixture setup; no SQL/schema or UI changes. Guard rejects orphan writes from missing/deleted/excluded occurrence via façade; raw EventManager APIs intentionally unchanged. Rejected deliberately combines storage/transition failure because current backend bool API cannot distinguish. OccurrenceUnavailable can include failed lookup. CAL-02C will handle broader validation, not duplicated transition rules. Added four synthetic in-memory tests in test_calendar_commands; existing suites untouched. Agent lacks Qt SDK; build and CTest NOT RUN, pending owner local verification, expected 6/6 default and 7/7 Quick. CAL-02C not started.

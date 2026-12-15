@@ -1,4 +1,5 @@
 #include "DemoController.h"
+#include "services/CalendarCommands.h"
 #include "ui/EventLayout.h"
 #include <QDebug>
 #include <QSqlDatabase>
@@ -57,7 +58,7 @@ bool DemoController::initialize()
 
 void DemoController::refresh()
 {
-    m_snapshot = m_db->nowSnapshot(m_day, m_demoNow);
+    m_snapshot = CalendarCommands(*m_db).now(m_day, m_demoNow);
     m_rows.clear();
     const auto slotsForDay = layoutEventsForDay(m_db->eventsForDate(m_day));
     for (const auto &slot : slotsForDay) {
@@ -114,12 +115,12 @@ bool DemoController::result(bool ok, const QString &success)
 }
 bool DemoController::startEvent(int id, const QString &date)
 {
-    return result(containsOccurrence(id, date) && m_db->startOccurrence(id, m_day, m_demoNow),
+    return result(containsOccurrence(id, date) && CalendarCommands(*m_db).start({id, m_day}, m_demoNow) == CommandResult::Success,
                   QStringLiteral("Начато"));
 }
 bool DemoController::completeEvent(int id, const QString &date)
 {
-    return result(containsOccurrence(id, date) && m_db->completeOccurrence(id, m_day, m_demoNow.addSecs(60)),
+    return result(containsOccurrence(id, date) && CalendarCommands(*m_db).complete({id, m_day}, m_demoNow.addSecs(60)) == CommandResult::Success,
                   QStringLiteral("Завершено"));
 }
 bool DemoController::reopen()

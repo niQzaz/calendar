@@ -6,6 +6,7 @@
 #include "SettingsDialog.h"
 #include "CategoryManagerDialog.h"
 #include "services/CsvImporter.h"
+#include "services/CalendarCommands.h"
 #include "services/NotificationService.h"
 #include "services/EventReminder.h"
 #include "services/ThemeManager.h"
@@ -282,7 +283,7 @@ void MainWindow::refreshCalendarMarkers()
 void MainWindow::refreshNowView()
 {
     const QDateTime now = QDateTime::currentDateTime();
-    const NowSnapshot snapshot = m_eventManager.nowSnapshot(now.date(), now);
+    const NowSnapshot snapshot = CalendarCommands(m_eventManager).now(now.date(), now);
     m_calendarView->setNowSnapshot(snapshot, now);
 }
 
@@ -705,7 +706,7 @@ void MainWindow::onStartPomodoroClicked()
 void MainWindow::onStartCurrentTaskClicked()
 {
     const QDateTime now = QDateTime::currentDateTime();
-    const NowSnapshot snapshot = m_eventManager.nowSnapshot(now.date(), now);
+    const NowSnapshot snapshot = CalendarCommands(m_eventManager).now(now.date(), now);
 
     if (!snapshot.hasCurrent) {
         m_pomodoro->showNoCurrentTask();
@@ -743,7 +744,7 @@ void MainWindow::startPomodoroForOccurrence(const Event &event, const QDate &occ
         // Модель тоже защищена (D1): если состояние успело измениться, Start
         // вернёт false - тогда таймер не запускаем, чтобы он не работал над
         // задачей, которая не перешла в Running.
-        if (!m_eventManager.startOccurrence(event.id, occurrenceDate, now)) {
+        if (CalendarCommands(m_eventManager).start({event.id, occurrenceDate}, now) != CommandResult::Success) {
             QMessageBox::warning(this, "Pomodoro",
                                  "Couldn't start this task - its status has changed.");
             refreshEventsList();
@@ -776,7 +777,7 @@ void MainWindow::onStartTaskClicked()
     if (m_selectedEventId < 0 || !m_selectedOccurrenceDate.isValid())
         return;
 
-    m_eventManager.startOccurrence(m_selectedEventId, m_selectedOccurrenceDate, QDateTime::currentDateTime());
+    CalendarCommands(m_eventManager).start({m_selectedEventId, m_selectedOccurrenceDate}, QDateTime::currentDateTime());
     refreshEventsList();
 }
 
@@ -785,7 +786,7 @@ void MainWindow::onCompleteTaskClicked()
     if (m_selectedEventId < 0 || !m_selectedOccurrenceDate.isValid())
         return;
 
-    m_eventManager.completeOccurrence(m_selectedEventId, m_selectedOccurrenceDate, QDateTime::currentDateTime());
+    CalendarCommands(m_eventManager).complete({m_selectedEventId, m_selectedOccurrenceDate}, QDateTime::currentDateTime());
     refreshEventsList();
 }
 

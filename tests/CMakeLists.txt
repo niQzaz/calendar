@@ -20,3 +20,7 @@ add_test(NAME test_reschedule_presets COMMAND test_reschedule_presets)
 add_executable(test_pomodoro_timer test_pomodoro_timer.cpp)
 target_link_libraries(test_pomodoro_timer PRIVATE Qt6::Test calendar_runtime)
 add_test(NAME test_pomodoro_timer COMMAND test_pomodoro_timer)
+
+add_executable(test_calendar_commands test_calendar_commands.cpp)
+target_link_libraries(test_calendar_commands PRIVATE Qt6::Test calendar_core)
+add_test(NAME test_calendar_commands COMMAND test_calendar_commands)

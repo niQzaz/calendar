@@ -27,6 +27,8 @@ add_library(calendar_core STATIC
     src/models/Execution.cpp
     src/services/EventManager.h
     src/services/EventManager.cpp
+    src/services/CalendarCommands.h
+    src/services/CalendarCommands.cpp
     src/services/CsvImporter.h
     src/services/CsvImporter.cpp
     src/services/ReschedulePresets.h
