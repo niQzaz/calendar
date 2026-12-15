@@ -1,19 +1,10 @@
-set(SRC ${CMAKE_SOURCE_DIR}/src)
 qt_add_executable(CalendarQuickPrototype
     main.cpp
     DemoController.h
     DemoController.cpp
-    ${SRC}/models/Event.cpp
-    ${SRC}/models/Execution.cpp
-    ${SRC}/services/EventManager.cpp
-    ${SRC}/services/AppSettings.cpp
-    ${SRC}/services/PomodoroTimer.h
-    ${SRC}/services/PomodoroTimer.cpp
-    ${SRC}/ui/EventLayout.cpp
 )
-target_include_directories(CalendarQuickPrototype PRIVATE ${SRC})
 target_link_libraries(CalendarQuickPrototype PRIVATE
-    Qt6::Core Qt6::Gui Qt6::Sql Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+    calendar_core calendar_runtime Qt6::Qml Qt6::Quick Qt6::QuickControls2)
 qt_add_qml_module(CalendarQuickPrototype
     URI Calendar.Prototype
     VERSION 1.0

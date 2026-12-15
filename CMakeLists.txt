@@ -15,11 +15,11 @@ set(CMAKE_AUTOUIC ON)
 option(CALENDAR_BUILD_WIDGETS "Build the existing desktop application" ON)
 option(CALENDAR_BUILD_QUICK_PROTOTYPE "Build isolated CAL-01 prototype" OFF)
 
-if(CALENDAR_BUILD_WIDGETS)
-find_package(Qt6 REQUIRED COMPONENTS Widgets Sql)
+# Shared implementations: one compilation per build tree, no Widgets dependency.
+# PIC is needed when linking static objects into the Android shared application.
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Sql)
 
-add_executable(QtCalendarApp
-    src/main.cpp
+add_library(calendar_core STATIC
     src/models/Event.h
     src/models/Event.cpp
     src/models/Category.h
@@ -27,18 +27,37 @@ add_executable(QtCalendarApp
     src/models/Execution.cpp
     src/services/EventManager.h
     src/services/EventManager.cpp
-    src/services/PomodoroTimer.h
-    src/services/PomodoroTimer.cpp
     src/services/CsvImporter.h
     src/services/CsvImporter.cpp
     src/services/ReschedulePresets.h
     src/services/ReschedulePresets.cpp
+    src/ui/EventLayout.h
+    src/ui/EventLayout.cpp
+)
+target_include_directories(calendar_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(calendar_core PUBLIC Qt6::Core Qt6::Sql)
+set_target_properties(calendar_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# AppSettings uses QKeySequence (QtGui); keep it outside the Core/Sql library.
+add_library(calendar_runtime STATIC
+    src/services/AppSettings.h
+    src/services/AppSettings.cpp
+    src/services/PomodoroTimer.h
+    src/services/PomodoroTimer.cpp
+)
+target_include_directories(calendar_runtime PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(calendar_runtime PUBLIC Qt6::Core Qt6::Gui)
+set_target_properties(calendar_runtime PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+if(CALENDAR_BUILD_WIDGETS)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Sql)
+
+add_executable(QtCalendarApp
+    src/main.cpp
     src/services/NotificationService.h
     src/services/NotificationService.cpp
     src/services/EventReminder.h
     src/services/EventReminder.cpp
-    src/services/AppSettings.h
-    src/services/AppSettings.cpp
     src/services/Theme.h
     src/services/ThemeManager.h
     src/services/ThemeManager.cpp
@@ -57,8 +76,6 @@ add_executable(QtCalendarApp
     src/ui/DayView.cpp
     src/ui/MonthDayCell.h
     src/ui/MonthDayCell.cpp
-    src/ui/EventLayout.h
-    src/ui/EventLayout.cpp
     src/ui/TimeGridView.h
     src/ui/TimeGridView.cpp
     src/ui/EventDialog.h
@@ -75,7 +92,7 @@ add_executable(QtCalendarApp
 
 target_include_directories(QtCalendarApp PRIVATE src)
 
-target_link_libraries(QtCalendarApp PRIVATE Qt6::Widgets Qt6::Sql)
+target_link_libraries(QtCalendarApp PRIVATE calendar_core calendar_runtime Qt6::Widgets)
 endif()
 
 # Тесты (MVP1, раздел 11 Product Context) - подключаются, только если
@@ -83,8 +100,6 @@ endif()
 # самого приложения, поэтому его отсутствие не должно ломать QtCalendarApp -
 # просто тесты в этом случае не собираются.
 if(NOT ANDROID)
-# Existing test targets also need Sql and Gui if Widgets is disabled.
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Sql)
 find_package(Qt6 QUIET COMPONENTS Test)
 if(TARGET Qt6::Test)
     enable_testing()
