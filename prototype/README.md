@@ -82,3 +82,33 @@ ctest --test-dir build-cal01-win-quick -C Release -N
 ctest --test-dir build-cal01-win-quick -C Release --output-on-failure
 ```
 Set CMAKE_PREFIX_PATH to the installed Qt kit root and choose generator explicitly if needed. Stop on any nonzero exit code. Expected 5 and 6 suites, respectively. Locate CalendarQuickPrototype.exe (path differs by generator); use the matching kit's windeployqt with --qmldir pointing at prototype/ and --release on a COPY in a fresh deployment directory. Verify platform plugin, QSQLITE, QML imports, run --smoke and interactive GUI from deployment dir (ideally without Qt SDK PATH). Record Qt/compiler/CMake versions, actual executable/package sizes, startup and peak working set if available; capture manual checklist and offline test. No claim of Windows support until actual evidence. Android is separate.
+
+## CAL-01E — Android verification
+Android startup now runs the existing DemoController smoke assertions on an isolated disposable SQLite fixture before opening the normal demo. Expect CAL01_ANDROID_CORE_SMOKE_PASS followed by CAL01_ANDROID_QML_READY in application output/logcat; these markers do not certify touch, offline or process-death recovery. The probe adds work to Android startup measurements; do not directly compare them to desktop numbers. Desktop code path is unchanged.
+### Environment / kit
+Use Qt Creator's Android kit or the installed Qt for Android qt-cmake wrapper. Existing Android Studio SDK is reusable. Check the actual device ABI, installed SDK platforms, NDK and JDK; match the NDK/JDK requirements to the chosen Qt Android version. Desktop Qt alone is not an Android kit. For example Qt 6.12 documents NDK 27.2.12479018 and JDK 21; do not assume those requirements for every Qt version.
+Official references:
+- https://doc.qt.io/qt-6/android-configure-dev-environment.html
+- https://doc.qt.io/qtcreator/creator-how-to-set-android-preferences.html
+- https://doc.qt.io/qt-6/android-building-projects-from-commandline.html
+### Qt Creator (recommended if already installed)
+Open CMakeLists.txt from the CAL-01 branch. Preferences > SDKs > Android (older versions: Devices > Android): check SDK/JDK paths and kit availability. Select an Android kit matching device ABI, preferably arm64-v8a if confirmed. In Projects > Build > CMake configuration set CALENDAR_BUILD_WIDGETS=OFF and CALENDAR_BUILD_QUICK_PROTOTYPE=ON. Use separate Android Debug build directory; leave desktop configurations intact. Connect authorized test device via USB debugging, select it and run. Qt Creator packages and deploys the debug APK. Do not install new SDK packages without owner approval.
+### Command line (Linux, illustrative paths to replace with actual kit paths)
+```fish
+set sdk $HOME/Android/Sdk
+set qt_android /path/to/Qt/version/android_arm64_v8a
+set ndk $sdk/ndk/27.2.12479018
+$qt_android/bin/qt-cmake -S . -B build-cal01-android -GNinja \
+  -DANDROID_SDK_ROOT=$sdk -DANDROID_NDK_ROOT=$ndk \
+  -DCALENDAR_BUILD_WIDGETS=OFF -DCALENDAR_BUILD_QUICK_PROTOTYPE=ON \
+  -DCMAKE_BUILD_TYPE=Debug
+and cmake --build build-cal01-android --target apk --parallel 4
+```
+The example NDK is for a compatible kit; substitute actual version. Ensure JAVA_HOME refers to the matching JDK. Find the generated APK within the build directory; do not guess the APK name or package ID. Use Qt Creator to deploy or adb install the confirmed debug APK. Capture only the app-specific output (Qt Creator Application Output or logcat filtered by app PID); avoid dumping unrelated private logs. Record SHA, kit version, SDK/NDK/JDK, device ABI/API, APK bytes, build result and markers.
+### Device checklist
+1. Install and launch; both core smoke and QML ready markers must appear. If either is missing, record the reason/error, not PASS.
+2. Select an event by touch, Start, Complete, reopen demo DB, confirm status; verify scrolling and overlapping lanes on phone.
+3. Start Pomodoro, press Home for about 15 seconds, return to the app, check countdown and CAL01_ANDROID_STATE output; pause/reset.
+4. Temporarily enable airplane mode manually and repeat local actions; restore connectivity after the check. Do not test a personal database.
+5. Close/relaunch: a fresh demo is expected; persistent state across process death is deliberately not implemented. This is not a lifecycle recovery pass.
+6. Record APK size, startup log and any crashes or layout defects. No final UI design acceptance at CAL-01E.
