@@ -8,6 +8,11 @@
 - [x] Карта компонентов, функций, схемы и рисков задокументирована.
 - [x] Переход QML и CAL-01 описаны.
 - [x] Владелец явно принял CAL-00 и разрешил merge в main (2026-12-14).
+## CAL-01
+- [x] Linux default/Quick builds, 5/5 and 6/6 suites, Wayland, benchmark.
+- [x] Windows/Android runtime подтверждён владельцем; x86_64 APK build documented.
+- [x] KEEP_QT_QUICK и CAL-01 приняты 2026-12-16; разрешён merge.
+- [ ] Остаточные platform tests, packaging, measurements, offline and licensing — CAL-10/12 по согласованному исключению; не считать PASS до evidence.
 ## Общие критерии
 - Scope соблюдён; diff и список файлов предоставлены, main не изменён.
 - Сборка целевых платформ для данного этапа и тесты текущего функционала; если платформа не проверена — явно.

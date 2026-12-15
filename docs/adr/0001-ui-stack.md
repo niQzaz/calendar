@@ -1,5 +1,5 @@
 # ADR 0001 — UI stack
-Status: PROPOSED — KEEP_QT_QUICK recommended, awaiting owner approval and explicit outstanding gate disposition.
+Status: ACCEPTED — KEEP_QT_QUICK, owner approved 2026-12-16 with platform evidence deferrals.
 Candidate: C++17, Qt 6.5+ (prototype minimum, not final platform pin), Qt Quick/QML, SQLite, CMake. Default Widgets build remains unchanged in intent. Prototype uses existing Event, Execution, EventManager, EventLayout, PomodoroTimer, AppSettings with process-isolated settings. No production DB.
 Alternatives: retain Widgets (least desktop migration, mobile UX burden); Qt Quick (shared C++ domain, declarative adaptive UI, Qt Android deployment constraints); alternative cross-platform UI (larger integration/rewrite risk). No final KEEP_QT_QUICK/REVISE/REJECT before actual build, smoke, deployment and owner review.
 | Evidence | Linux | Windows | Android |
@@ -21,3 +21,5 @@ Android preparation: existing core smoke will execute on a separate temporary fi
 
 ## CAL-01F recommendation (2026-12-16)
 KEEP_QT_QUICK: shared C++17 domain, Qt 6 Core/Gui/Sql and Qt Quick/QML, CMake, SQLite offline-first. Qt 6.12.1 is the exercised Linux/Android kit, not a permanent version lock. Windows and Android runtime confirmed by owner; Linux measured. Widgets-only would require a separate mobile presentation path; switching stacks would discard verified integration without addressing the rejected prototype aesthetics. QML permits a new design without rewriting domain rules. Migration: CAL-02 shared library + application façade and parity tests; CAL-03 data migrations and persisted timer; CAL-04/05 new approved design and calendar grid; CAL-10 platform packaging/lifecycle; CAL-12 release gate. Keep Widgets until parity acceptance. No cost or time estimate asserted. Licensing: verify exact module licenses and applicable LGPL/GPL/commercial terms for chosen distribution, Qt/Android third-party notices and relinking obligations where applicable; personal prototype is not a distribution approval. Remaining evidence gaps and proposed deferrals are listed in CAL-01 stage report. Decision requires owner approval; no final accepted status or merge yet.
+
+Owner decision: KEEP_QT_QUICK accepted 2026-12-16. Outstanding platform checks deferred explicitly to CAL-10/CAL-12 (see CAL-01); licensing review before distribution. Historical proposed/pending statements above describe earlier checkpoints, not current decision.

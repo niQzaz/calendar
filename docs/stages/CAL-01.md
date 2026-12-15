@@ -1,5 +1,5 @@
 # CAL-01 — Technical feasibility / Qt Quick prototype
-Статус: BLOCKED — техническая осуществимость подтверждена, обязательные остаточные проверки либо исключения требуют приёмки владельцем. CAL-01F: recommendation KEEP_QT_QUICK. Linux build/tests/benchmark PASS; Windows runtime и Android physical runtime owner-reported PASS. Merge не разрешён.
+Статус: ACCEPTED — 2026-12-16, владелец утвердил KEEP_QT_QUICK, перенос остаточных платформенных проверок на CAL-10/CAL-12 и merge в main.
 ## Цель
 Проверить, что текущие C++ модели и SQLite работают с Qt Quick на целевых платформах без удаления Widgets. Не выбирать стек заранее окончательно.
 ## Scope и deliverables
@@ -89,3 +89,6 @@ Owner-provided Arch Linux terminal output: OpenJDK 25.0.4, existing Android SDK 
 - Android feasibility confirmed by owner, full verification PARTIAL: detailed lifecycle/touch/offline measurements missing. Persistent process restart deliberately outside implemented disposable fixture; CAL-03/10 must address production recovery.
 ### CAL-01F — architecture recommendation
 KEEP_QT_QUICK recommended, pending owner acceptance. Existing C++ models/services and SQLite reused on three target platforms; preserve Widgets fallback until parity. CAL-02 starts with shared library and regression checks, CAL-03 migration/timer, CAL-04/05 approved new design. See ADR. Remaining exceptions proposed for owner approval: Windows detailed tests/packaging/performance and Android individual device logs/offline/performance deferred to CAL-10/12; explicit offline verification also required before release, process-death recovery CAL-03/10. Licensing review required before distribution; no proprietary add-on assumed. No exception approval or merge inferred from general request to continue.
+
+### Приёмка владельцем — 2026-12-16
+Владелец явно принял CAL-01, KEEP_QT_QUICK и перенос остаточных платформенных проверок на CAL-10/CAL-12; разрешил merge в main и CAL-02A. Windows/Android остаются PARTIAL по полноте evidence, но не блокируют принятый CAL-01. CAL-10: native Windows CTest/deploy/DPI, Android ARM64 ABI/API/logcat, touch, lifecycle, APK size, platform performance. CAL-12: offline network-off, release platform matrix, licensing/redistribution and final regression. CAL-03/10: persisted timer and process-death recovery. Исключение не означает PASS непроведённых тестов и не отменяет Linux regression gate для CAL-02. Визуал не принят, CAL-04/05 redesign обязателен.
