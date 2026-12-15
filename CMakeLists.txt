@@ -12,6 +12,10 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
 # Sql - добавлен в Этапе 2 для хранения событий в SQLite.
+option(CALENDAR_BUILD_WIDGETS "Build the existing desktop application" ON)
+option(CALENDAR_BUILD_QUICK_PROTOTYPE "Build isolated CAL-01 prototype" OFF)
+
+if(CALENDAR_BUILD_WIDGETS)
 find_package(Qt6 REQUIRED COMPONENTS Widgets Sql)
 
 add_executable(QtCalendarApp
@@ -72,15 +76,26 @@ add_executable(QtCalendarApp
 target_include_directories(QtCalendarApp PRIVATE src)
 
 target_link_libraries(QtCalendarApp PRIVATE Qt6::Widgets Qt6::Sql)
+endif()
 
 # Тесты (MVP1, раздел 11 Product Context) - подключаются, только если
 # у установленного Qt есть модуль Test. Модуль не обязателен для сборки
 # самого приложения, поэтому его отсутствие не должно ломать QtCalendarApp -
 # просто тесты в этом случае не собираются.
+if(NOT ANDROID)
+# Existing test targets also need Sql and Gui if Widgets is disabled.
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Sql)
 find_package(Qt6 QUIET COMPONENTS Test)
 if(TARGET Qt6::Test)
     enable_testing()
     add_subdirectory(tests)
 else()
     message(STATUS "Qt6::Test not found - skipping tests (QtCalendarApp target is unaffected)")
+endif()
+
+endif() # NOT ANDROID (desktop baseline suites)
+
+if(CALENDAR_BUILD_QUICK_PROTOTYPE)
+    find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Sql Qml Quick QuickControls2)
+    add_subdirectory(prototype)
 endif()
