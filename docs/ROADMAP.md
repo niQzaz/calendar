@@ -3,7 +3,7 @@
 | Этап | Результат / gate |
 |---|---|
 | CAL-00 | Baseline, документация, исходная сборка и пять тестовых suites. Linux Debug: 5/5 CTest suites PASS; ACCEPTED владельцем 2026-12-14. |
-| CAL-01 | Технический прототип Qt Quick, SQLite, CMake, Linux/Windows/Android; decision record по стеку. |
+| CAL-01 | Технический прототип Qt Quick, SQLite, CMake, Linux/Windows/Android; runtime на трёх платформах подтверждён владельцем, KEEP_QT_QUICK рекомендован, приёмка и решение по остаточным проверкам ожидаются. |
 | CAL-02 | Общий Core / Sql, application façade, валидаторы, regression parity Widgets; версионные migration fixtures. |
 | CAL-03 | Завершить D3b и сохранение Pomodoro-сессий; повторы, execution, транзакции и тесты legacy. |
 | CAL-04 | Новый дизайн с нуля (макеты и дизайн-система согласованы владельцем до реализации), QML shell, NOW, русский интерфейс, темы; общий источник данных, Widgets fallback. Визуал CAL-01 не принят. |
