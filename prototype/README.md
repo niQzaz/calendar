@@ -86,7 +86,7 @@ Set CMAKE_PREFIX_PATH to the installed Qt kit root and choose generator explicit
 ## CAL-01E — Android verification
 Android startup now runs the existing DemoController smoke assertions on an isolated disposable SQLite fixture before opening the normal demo. Expect CAL01_ANDROID_CORE_SMOKE_PASS followed by CAL01_ANDROID_QML_READY in application output/logcat; these markers do not certify touch, offline or process-death recovery. The probe adds work to Android startup measurements; do not directly compare them to desktop numbers. Desktop code path is unchanged.
 ### Environment / kit
-Use Qt Creator's Android kit or the installed Qt for Android qt-cmake wrapper. Existing Android Studio SDK is reusable. Check the actual device ABI, installed SDK platforms, NDK and JDK; match the NDK/JDK requirements to the chosen Qt Android version. Desktop Qt alone is not an Android kit. For example Qt 6.12 documents NDK 27.2.12479018 and JDK 21; do not assume those requirements for every Qt version.
+Use Qt Creator's Android kit or the installed Qt for Android qt-cmake wrapper. Existing Android Studio SDK is reusable. Check the actual device ABI, installed SDK platforms, NDK and JDK; match the NDK/JDK requirements to the chosen Qt Android version. Desktop Qt alone is not an Android kit. Use the exact installed kit's NDK recommendation (Qt 6.12 documentation snapshots differ between r27c and r30). Prefer Qt Creator's kit-specific Android setup. JDK 21 is the conservative baseline; keep existing global Java unchanged.
 Official references:
 - https://doc.qt.io/qt-6/android-configure-dev-environment.html
 - https://doc.qt.io/qtcreator/creator-how-to-set-android-preferences.html
@@ -97,14 +97,14 @@ Open CMakeLists.txt from the CAL-01 branch. Preferences > SDKs > Android (older 
 ```fish
 set sdk $HOME/Android/Sdk
 set qt_android /path/to/Qt/version/android_arm64_v8a
-set ndk $sdk/ndk/27.2.12479018
+set ndk $sdk/ndk/REPLACE_WITH_KIT_NDK_VERSION
 $qt_android/bin/qt-cmake -S . -B build-cal01-android -GNinja \
   -DANDROID_SDK_ROOT=$sdk -DANDROID_NDK_ROOT=$ndk \
   -DCALENDAR_BUILD_WIDGETS=OFF -DCALENDAR_BUILD_QUICK_PROTOTYPE=ON \
   -DCMAKE_BUILD_TYPE=Debug
 and cmake --build build-cal01-android --target apk --parallel 4
 ```
-The example NDK is for a compatible kit; substitute actual version. Ensure JAVA_HOME refers to the matching JDK. Find the generated APK within the build directory; do not guess the APK name or package ID. Use Qt Creator to deploy or adb install the confirmed debug APK. Capture only the app-specific output (Qt Creator Application Output or logcat filtered by app PID); avoid dumping unrelated private logs. Record SHA, kit version, SDK/NDK/JDK, device ABI/API, APK bytes, build result and markers.
+Substitute the exact installed kit's NDK version. Ensure JAVA_HOME refers to the matching JDK. Find the generated APK within the build directory; do not guess the APK name or package ID. Use Qt Creator to deploy or adb install the confirmed debug APK. Capture only the app-specific output (Qt Creator Application Output or logcat filtered by app PID); avoid dumping unrelated private logs. Record SHA, kit version, SDK/NDK/JDK, device ABI/API, APK bytes, build result and markers.
 ### Device checklist
 1. Install and launch; both core smoke and QML ready markers must appear. If either is missing, record the reason/error, not PASS.
 2. Select an event by touch, Start, Complete, reopen demo DB, confirm status; verify scrolling and overlapping lanes on phone.
