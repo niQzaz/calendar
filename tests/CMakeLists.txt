@@ -28,3 +28,7 @@ add_test(NAME test_calendar_commands COMMAND test_calendar_commands)
 add_executable(test_event_validation test_event_validation.cpp)
 target_link_libraries(test_event_validation PRIVATE Qt6::Test calendar_core)
 add_test(NAME test_event_validation COMMAND test_event_validation)
+
+add_executable(test_schema_migrations test_schema_migrations.cpp)
+target_link_libraries(test_schema_migrations PRIVATE Qt6::Test calendar_core)
+add_test(NAME test_schema_migrations COMMAND test_schema_migrations)
